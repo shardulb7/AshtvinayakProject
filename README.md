@@ -66,9 +66,10 @@ az webapp deploy --name ashtavinayak-travel --resource-group rg-itas-tourism --s
 
 ## ?? API Reference
 
-See `API_CHANGES_FOR_FRONTEND.md` for the complete API reference for the frontend team.
+See `docs/API_REFERENCE.md` for the complete API reference for the frontend team.
 
 ## Health Endpoints
 
 - `GET /health/live` — Is the process alive?
 - `GET /health/ready` — Is the DB connected and ready?
+
