@@ -1,4 +1,4 @@
-using AshtavinayakAPP.Controllers;
+﻿using AshtavinayakAPP.Controllers;
 using AshtavinayakAPP.Models;
 using AshtavinayakAPP.Services.SmsService;
 using Microsoft.Data.SqlClient;
@@ -161,17 +161,25 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 trip.AvailableSeats = Math.Max(0, trip.AvailableSeats - request.SeatNumbers.Count); // guard against underflow
                 _context.Trips.Update(trip);
 
-                // Save Transaction record
-                request.Transaction.BookingId = booking.BookingId;
-                request.Transaction.UserId    = (int)request.UserId;
+                // Save Transaction record � critical fields always set server-side, never trusted from client
+                // Bug fix: frontend may omit TransactionDate/PaymentStatus ? DB rejects ? silent booking rollback after payment
+                request.Transaction.BookingId            = booking.BookingId;
+                request.Transaction.UserId               = (int)request.UserId;
+                request.Transaction.TransactionDate      = DateTime.UtcNow;
+                request.Transaction.PaymentStatus        = string.IsNullOrEmpty(request.Transaction.PaymentStatus)        ? "Success" : request.Transaction.PaymentStatus;
+                request.Transaction.PaymentMethod        = string.IsNullOrEmpty(request.Transaction.PaymentMethod)        ? "Online"  : request.Transaction.PaymentMethod;
+                request.Transaction.TransactionReference = string.IsNullOrEmpty(request.Transaction.TransactionReference) ? "N/A"     : request.Transaction.TransactionReference;
                 _context.Transactions.Add(request.Transaction);
                 await _context.SaveChangesAsync();
 
-                var message = $"Hello {user.UserName} ! Your Booking is confirmed..!! You will receive Vehicle and Driver details one day prior to your Trip - iTas";
-
-                var bookingTemplateId = _configuration["SmsGateway:BookingTemplateId"] ?? string.Empty;
-                var isSent = await _smsService.SendAsync(user.PhoneNumber, message, bookingTemplateId);
+                // Commit BEFORE SMS � an SMS failure must NEVER roll back an already-paid booking
                 await transaction.CommitAsync();
+
+                // Fire-and-forget SMS (non-critical: booking is already safely committed)
+                var bookingTemplateId = _configuration["SmsGateway:BookingTemplateId"] ?? string.Empty;
+                _ = _smsService.SendAsync(user.PhoneNumber,
+                    $"Hello {user.UserName} ! Your Booking is confirmed..!! You will receive Vehicle and Driver details one day prior to your Trip - iTas",
+                    bookingTemplateId);
 
                 // Additive response fields only — the normal (non-agent) response shape is unchanged.
                 if (agentId.HasValue)
@@ -218,6 +226,11 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 {
                     return (false, "UserId and CarType are required fields.", null);
                 }
+
+                // Validate user exists early � before any DB writes (bug fix: was after transaction save)
+                var user = await _context.Users.FirstOrDefaultAsync(u => u.UserId == request.UserId);
+                if (user == null)
+                    return (false, "User not found.", null);
 
                 // MED-11: recompute the payable amount server-side from the package's car rate —
                 // never trust a client-submitted price (mirrors the fix in CreateBookingWithSeatsAsync).
@@ -291,23 +304,25 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 await _context.SaveChangesAsync();
 
 
-                request.Transaction.BookingId = booking.BookingId;
-                request.Transaction.UserId = (int)request.UserId;
+                // ✅ 3️⃣ Save Transaction — critical fields always set server-side, never trusted from client
+                // Bug fix: frontend may omit TransactionDate/PaymentStatus → DB rejects → silent booking rollback after payment
+                request.Transaction.BookingId            = booking.BookingId;
+                request.Transaction.UserId               = (int)request.UserId;
+                request.Transaction.TransactionDate      = DateTime.UtcNow;
+                request.Transaction.PaymentStatus        = string.IsNullOrEmpty(request.Transaction.PaymentStatus)        ? "Success" : request.Transaction.PaymentStatus;
+                request.Transaction.PaymentMethod        = string.IsNullOrEmpty(request.Transaction.PaymentMethod)        ? "Online"  : request.Transaction.PaymentMethod;
+                request.Transaction.TransactionReference = string.IsNullOrEmpty(request.Transaction.TransactionReference) ? "N/A"     : request.Transaction.TransactionReference;
                 _context.Transactions.Add(request.Transaction);
                 await _context.SaveChangesAsync();
 
-
-                var user = await _context.Users.FirstOrDefaultAsync(u => u.UserId == request.UserId);
-                if (user == null)
-                {
-                    await transaction.RollbackAsync();
-                    return (false, "User not found.", null);
-                }
-                var message = $"Hello {user.UserName} ! Your Booking is confirmed..!! You will receive Vehicle and Driver details one day prior to your Trip - iTas";
-                var bookingTemplateId = _configuration["SmsGateway:BookingTemplateId"] ?? string.Empty;
-                var isSent = await _smsService.SendAsync(user.PhoneNumber, message, bookingTemplateId);
-                // ✅ 3️⃣ Commit Transaction
+                // ✅ 4️⃣ Commit BEFORE SMS — an SMS failure must NEVER roll back an already-paid booking
                 await transaction.CommitAsync();
+
+                // Fire-and-forget SMS (non-critical: booking is already safely committed)
+                var bookingTemplateId = _configuration["SmsGateway:BookingTemplateId"] ?? string.Empty;
+                _ = _smsService.SendAsync(user.PhoneNumber,
+                    $"Hello {user.UserName} ! Your Booking is confirmed..!! You will receive Vehicle and Driver details one day prior to your Trip - iTas",
+                    bookingTemplateId);
                 
                 return (true, "Car booking successful!", new
                 {
