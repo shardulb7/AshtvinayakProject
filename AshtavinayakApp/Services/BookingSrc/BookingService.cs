@@ -111,7 +111,7 @@ namespace AshtavinayakAPP.Services.BookingSrc
                     UserId        = request.UserId,
                     TripId        = request.TripId,
                     PickupPointId = request.PickupPointId,
-                    BookingDate   = request.BookingDate,
+                    BookingDate   = DateTime.UtcNow,
                     RoomType      = request.RoomType,
                     Status        = request.Status,
                     TotalPayment  = computedTotalPayment,
@@ -279,7 +279,7 @@ namespace AshtavinayakAPP.Services.BookingSrc
                     BookingId = booking.BookingId,
                     UserId = request.UserId.Value,
                     PackageId = request.PackageId,
-                    BookingDate = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")),
+                    BookingDate = DateTime.UtcNow,
                     Adults =request.Adults,
                     Childwithoutseat=request.Childwithoutseat,
                     Childwithseat=request.Childwithseat
