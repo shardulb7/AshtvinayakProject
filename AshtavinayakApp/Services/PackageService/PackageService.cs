@@ -24,7 +24,7 @@ namespace AshtavinayakAPP.Services.PackageService
         {
             if (isCartype)
             {
-                // For car packages: always use Category.IsCar=true (categoryId=7 in DB).
+                // For car packages: filter by Category.IsCar=true (car category is ID=7 in DB).
                 // Optionally filter by DestinationId if provided.
                 var query = _context.Packages
                     .Where(p => !p.IsDeleted

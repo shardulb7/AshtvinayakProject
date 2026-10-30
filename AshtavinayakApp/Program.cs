@@ -367,43 +367,16 @@ var schemaSqls = new[]
      INNER JOIN [dbo].[Categories] c ON p.[CategoryId] = c.[CategoryId]
      WHERE c.[IsCar] = 1 AND p.[IsDeleted] = 0;
      """),
-    ("Clear soft-deleted categoryId=2 to free PK slot for car category remap",
+    ("Ensure car category exists at ID=7 with IsCar=1",
      """
-     -- Remove soft-deleted old category at ID=2 so the car category can take that ID.
-     -- Only removes it if no active (non-deleted) packages still reference it.
-     DELETE FROM [dbo].[Categories]
-     WHERE [CategoryId] = 2
-       AND [IsDeleted]  = 1
-       AND NOT EXISTS (
-           SELECT 1 FROM [dbo].[Packages]
-           WHERE [CategoryId] = 2 AND [IsDeleted] = 0
-       );
-     """),
-    ("Remap car categoryId 7 -> 2 (client requirement; IDENTITY column so use INSERT+DELETE)",
-     """
-     IF EXISTS     (SELECT 1 FROM [dbo].[Categories] WHERE [CategoryId] = 7 AND [CategoryName] LIKE '%Car%')
-     AND NOT EXISTS(SELECT 1 FROM [dbo].[Categories] WHERE [CategoryId] = 2)
+     IF NOT EXISTS (SELECT 1 FROM [dbo].[Categories] WHERE [CategoryId] = 7)
      BEGIN
          SET IDENTITY_INSERT [dbo].[Categories] ON;
          INSERT INTO [dbo].[Categories] ([CategoryId],[CategoryName],[CityId],[IsDeleted],[IsCar],[TourDestinationId])
-         SELECT 2,[CategoryName],[CityId],[IsDeleted],1,[TourDestinationId]
-         FROM [dbo].[Categories] WHERE [CategoryId] = 7;
+         VALUES (7, 'Car Packages', NULL, 0, 1, NULL);
          SET IDENTITY_INSERT [dbo].[Categories] OFF;
-
-         ALTER TABLE [dbo].[Packages]  NOCHECK CONSTRAINT ALL;
-         ALTER TABLE [dbo].[Trips]     NOCHECK CONSTRAINT ALL;
-         ALTER TABLE [dbo].[Histories] NOCHECK CONSTRAINT ALL;
-
-         UPDATE [dbo].[Packages]  SET [CategoryId] = 2 WHERE [CategoryId] = 7;
-         UPDATE [dbo].[Trips]     SET [CategoryId] = 2 WHERE [CategoryId] = 7;
-         UPDATE [dbo].[Histories] SET [CategoryId] = 2 WHERE [CategoryId] = 7;
-
-         DELETE FROM [dbo].[Categories] WHERE [CategoryId] = 7;
-
-         ALTER TABLE [dbo].[Packages]  WITH CHECK CHECK CONSTRAINT ALL;
-         ALTER TABLE [dbo].[Trips]     WITH CHECK CHECK CONSTRAINT ALL;
-         ALTER TABLE [dbo].[Histories] WITH CHECK CHECK CONSTRAINT ALL;
      END;
+     UPDATE [dbo].[Categories] SET [IsCar] = 1 WHERE [CategoryId] = 7 AND [IsCar] = 0;
      """),
     ("Add DestinationId to Packages (car destination filter)",
      """
