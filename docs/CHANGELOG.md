@@ -1,4 +1,71 @@
-# Changelog
+﻿# Changelog
+
+## [HOTFIX] - 2026-11-02 - Car Booking 400 Error (Droppoint Column Truncation)
+
+**Live fix - no redeploy needed (DB-only change)**
+
+### ?? Root Cause
+POST /api/Booking/BookCar was returning HTTP 400 for any booking where the pickup/dropoff address exceeded 50 characters. Google Maps addresses sent by the mobile app are typically 80-150 characters. SQL Server error: String or binary data would be truncated in table 'AshtavinayakDB.dbo.Bookings', column 'Droppoint'. The error was caught by the generic exception handler and returned as a 400, with no booking recorded - even though Razorpay had already charged the user.
+
+### Fix Applied (Direct DB ALTER - instant, no downtime)
+`sql
+ALTER TABLE Bookings ALTER COLUMN Droppoint NVARCHAR(500);
+ALTER TABLE Bookings ALTER COLUMN PickUpPointName NVARCHAR(500);
+`
+
+### Verified
+- Tested with exact frontend request body (full Google Maps address ~95 chars)
+- Response: HTTP 200, BookingId=16, FamilyBookingId=4, Status=Confirmed
+
+### Also Fixed (same session)
+- Booking time display: told frontend team to append Z suffix when parsing ookingDate from API response (UTC, no suffix) to get correct IST display
+
+---
+
+## [HOTFIX] � 2026-10-30 � Payment + Booking Bugs, OTP, Razorpay, Car Category
+
+**Deployed live to:** `https://ashtavinayak-travel.azurewebsites.net`  
+**Commits:** `15bc7ec`, `d975478`, `8ccbc72`, `e0956ef`, `1ced9b4`
+
+### ?? Critical Bug Fix � Payment Deducted but No Booking Recorded (Car Booking)
+Root cause: `Transaction` record was saved using the raw frontend request object without setting `TransactionDate`, `PaymentStatus`, `PaymentMethod`, or `TransactionReference` on the server. If the frontend omitted any of these non-nullable fields, SQL Server rejected the insert ? entire DB transaction rolled back silently ? Razorpay had already charged the customer ? money lost, no booking.
+
+**Fixed in `BookingService.cs` � `BookCarAsync`:**
+- `TransactionDate` now always set to `DateTime.UtcNow` (server-side)
+- `PaymentStatus` defaults to `"Success"` if not sent by frontend
+- `PaymentMethod` defaults to `"Online"` if not sent by frontend
+- `TransactionReference` defaults to `"N/A"` if not sent by frontend
+- Removed duplicate user-existence check that appeared after transaction save (now checked first, before any DB writes)
+- `CommitAsync()` now runs **before** SMS � SMS failure can no longer roll back a paid booking
+- SMS is now fire-and-forget after commit
+
+### ?? Bug Fix � Booking Date Showing Tomorrow's Date
+Root cause: inconsistent `BookingDate` assignment � bus booking trusted `request.BookingDate` from frontend; car FamilyBooking used IST-converted time while Booking table used UTC.
+
+**Fixed in `BookingService.cs`:** All 4 `BookingDate` assignments now use `DateTime.UtcNow` consistently (server-set, never from frontend).
+
+### ? Car Category ID Set to 7
+- Inserted `Categories` row: `CategoryId=7, CategoryName='Car Packages', IsCar=1`
+- Removed old remap script (7?2) from `Program.cs` startup migration
+- Added idempotent "ensure ID=7 exists" startup script instead
+- Updated `PackageService.cs` comment
+
+### ?? Live Credentials Configured on Azure App Service
+- **SMS (OTP):** `SmsGateway__User=iTasT`, `SmsGateway__Password=Akshay@7995` ? OTP now working
+- **Razorpay (LIVE key):** `Razorpay__Key=rzp_live_TbQyoE7Y8yrfku`, `Razorpay__Secret` set ? payments live
+
+### ?? Docs
+- Merged `API_CHANGES.md` + `API_CHANGES_FOR_FRONTEND.md` ? single `docs/API_REFERENCE.md`
+- Updated `DEPLOYMENT_NOTES.md` URLs (old app name `ashtavinayak-api` ? `ashtavinayak-travel`)
+- Rewrote `README.md` (was 25 bytes)
+- Updated `.gitignore` (added `app_logs*/`, `*.zip`, `logs/`)
+
+### ?? Repo Cleanup
+- Deleted: `app_logs/`, `app_logs2/`, `app_logs_extracted/`, `publish/`, `app.zip`, `AshtavinayakApp/logs/`, `AshtavinayakApp/keys/`
+- `dotnet clean` run (removed `bin/` and `obj/`)
+- Removed commented-out dead scaffold code from controllers
+
+---
 
 This project has a single git commit (`6a03f5b`) as its baseline, so this changelog distinguishes three layers instead of using commit history:
 
@@ -191,3 +258,4 @@ Applied on top of baseline `6a03f5b`. Grouped by area; see `CODEBASE_AUDIT.md` �
 - **The 25 corrupted Razor views** (see `CODEBASE_AUDIT.md` §2) — the dominant reason the build currently fails. Root-caused to a malfunctioning automated edit script; not a deliberate feature change.
 - **`appsettings.Development.json`** now contains a real-looking plaintext SMS gateway password — needs to be blanked/placeholder'd before this file is ever committed.
 - Inconsistent fix propagation: `BookingSeatsController.Edit()` POST path still has the dropdown bug fixed in the GET path; `SeatsController.Edit()` GET still lacks a soft-delete filter present on sibling actions.
+

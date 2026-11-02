@@ -1,43 +1,44 @@
-# Ashtavinayak Yatra — Backend API & Admin Panel
+ï»¿# Ashtavinayak Yatra - Backend API & Admin Panel
 
 ASP.NET Core 8 web application serving both:
-- **REST API** consumed by the mobile app (Flutter/React Native frontend)
+- **REST API** consumed by the mobile app (React Native frontend)
 - **Admin Panel** (MVC Razor Views) for managing bookings, packages, trips
 
-## ?? Live Server
+## Live Server
 
 | | |
 |---|---|
 | **URL** | https://ashtavinayak-travel.azurewebsites.net |
 | **Admin Login** | Username: `admin` |
 | **Azure Account** | itastourism@gmail.com |
+| **Health** | `/health/live` and `/health/ready` |
 
-## ??? Tech Stack
+## Tech Stack
 
 - ASP.NET Core 8 (.NET 8 LTS)
 - Entity Framework Core (SQL Server)
 - Serilog (structured logging)
 - BCrypt (admin password hashing)
-- Razorpay (payment gateway)
-- Bulk SMS (OTP via bulksmspune.mobi)
-- Azure App Service B1 + Azure SQL Basic
+- Razorpay (payment gateway - live key configured)
+- Bulk SMS via bulksmspune.mobi (OTP + booking confirmation)
+- Azure App Service B1 (Linux) + Azure SQL Basic
 
-## ?? Project Structure
+## Project Structure
 
 ```
 AshtavinayakApp/          Main project (API + Admin Panel)
   Controllers/            MVC + API controllers
-  Models/                 EF Core entity models
+  Models/                 EF Core entity models + DTOs
   Views/                  Razor admin panel views
   Migrations/             EF Core database migrations
-  Services/               SMS, email, notification services
+  Services/               Booking, SMS, Razorpay, Agent services
   HealthChecks/           /health/live and /health/ready endpoints
-  Program.cs              App startup, DI, middleware
+  Program.cs              App startup, DI, middleware, DB seed
 AshtavinayakApp.Tests/    Unit tests
-docs/                     Additional documentation
+docs/                     API reference, changelog, deployment guide
 ```
 
-## ?? Local Development
+## Local Development
 
 ```bash
 # 1. Clone & restore
@@ -51,25 +52,38 @@ dotnet restore
 # 3. Run
 dotnet run
 # Admin panel: https://localhost:7289
-# Swagger: https://localhost:7289/swagger
+# Swagger:     https://localhost:7289/swagger
 ```
 
-## ?? Deploy to Azure
+## Deploy to Azure
 
-See `DEPLOYMENT_NOTES.md` for full Azure deployment guide.
+See `docs/DEPLOYMENT.md` for the full Azure deployment guide.
 
 ```powershell
 dotnet publish -c Release -o ./publish
-Compress-Archive ./publish/* app.zip
-az webapp deploy --name ashtavinayak-travel --resource-group rg-itas-tourism --src-path app.zip --type zip
+Compress-Archive -Path ./publish/* -DestinationPath app.zip
+# Then deploy via Kudu REST API (see docs/DEPLOYMENT.md)
 ```
 
-## ?? API Reference
+## Documentation
 
-See `docs/API_REFERENCE.md` for the complete API reference for the frontend team.
+| File | Purpose |
+|---|---|
+| `docs/API_REFERENCE.md` | Complete REST API reference for the frontend team |
+| `docs/CHANGELOG.md` | All bug fixes and changes with dates |
+| `docs/DEPLOYMENT.md` | Step-by-step Azure deployment guide |
+| `docs/CODEBASE_AUDIT.md` | Known issues and technical debt |
+| `SETUP.md` | Local dev environment setup |
 
-## Health Endpoints
+## Key API Endpoints
 
-- `GET /health/live` — Is the process alive?
-- `GET /health/ready` — Is the DB connected and ready?
-
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/User/Login` | User login - returns JWT token |
+| POST | `/api/Booking/BookCar` | Car package booking (Razorpay) |
+| POST | `/api/Booking/CreateBookingWithSeats` | Bus seat booking |
+| GET | `/api/Booking/FamilyBookingHistory/{userId}` | Car booking history |
+| GET | `/api/Booking/HistoryByUser/{userId}` | Bus booking history |
+| POST | `/api/RazorPay/CreateOrder` | Create Razorpay payment order |
+| GET | `/health/live` | Liveness check |
+| GET | `/health/ready` | Readiness + DB check |
