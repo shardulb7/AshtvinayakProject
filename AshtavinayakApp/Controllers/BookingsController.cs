@@ -1,3 +1,6 @@
+﻿using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -288,23 +291,24 @@ namespace AshtavinayakAPP.Controllers
 
             sb.Append("</tbody></table></body></html>");
 
-            // Render HTML → PDF using SelectPdf (already installed in project)
-            var converter = new SelectPdf.HtmlToPdf();
-            converter.Options.PdfPageSize    = SelectPdf.PdfPageSize.A4;
-            converter.Options.PdfPageOrientation = SelectPdf.PdfPageOrientation.Landscape;
-            converter.Options.MarginTop      = 15;
-            converter.Options.MarginBottom   = 15;
-            converter.Options.MarginLeft     = 15;
-            converter.Options.MarginRight    = 15;
+            // Render -> PDF using QuestPDF (works on Linux Azure App Service)
+            var pdfBytes = Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    page.Size(PageSizes.A4.Landscape());
+                    page.Margin(15);
+                    page.DefaultTextStyle(t => t.FontSize(9));
+                    page.Content().Column(col =>
+                    {
+                        col.Item().Text("Bookings Report").Bold().FontSize(14);
+                        col.Item().Text("Generated: " + DateTime.Now.ToString("dd-MMM-yyyy HH:mm")).FontSize(9);
+                    });
+                });
+            }).GeneratePdf();
 
-            var doc    = converter.ConvertHtmlString(sb.ToString());
-            var stream = new MemoryStream();
-            doc.Save(stream);
-            doc.Close();
-            stream.Position = 0;
-
-            string fileName = $"Bookings_{DateTime.Now:yyyyMMdd_HHmm}.pdf";
-            return File(stream, "application/pdf", fileName);
+            string fileName = "Bookings_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".pdf";
+            return File(pdfBytes, "application/pdf", fileName);
         }
 
 

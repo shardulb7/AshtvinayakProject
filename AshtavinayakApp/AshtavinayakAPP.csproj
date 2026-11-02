@@ -25,8 +25,8 @@
 		<PackageReference Include="Microsoft.Extensions.Configuration" Version="9.0.1" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
 		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.4.0" />
+		<PackageReference Include="QuestPDF" Version="2024.10.4" />
 		<PackageReference Include="Razorpay" Version="3.3.2" />
-		<PackageReference Include="Select.HtmlToPdf.NetCore" Version="25.2.0" />
 		<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.4.0" />
 		<PackageReference Include="System.Security.Claims" Version="4.3.0" />
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />

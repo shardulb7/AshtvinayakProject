@@ -1,10 +1,12 @@
-﻿using AshtavinayakAPP.Controllers;
+using AshtavinayakAPP.Controllers;
 using AshtavinayakAPP.Models;
 using AshtavinayakAPP.Services.SmsService;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml.FormulaParsing.Excel.Functions.DateTime;
-using SelectPdf;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using System.Text;
 using static System.Net.WebRequestMethods;
 
@@ -607,84 +609,202 @@ namespace AshtavinayakAPP.Services.BookingSrc
             try
             {
                 if (bookingId <= 0)
-                {
                     return (false, "Invalid booking ID.", null);
-                }
 
                 var booking = await _context.Bookings
                     .Include(b => b.User)
                     .FirstOrDefaultAsync(b => b.BookingId == bookingId && !b.IsDeleted);
+
                 if (booking == null)
-                {
                     return (false, "Booking Not Found", null);
-                }
 
-
-                StringBuilder builder = new StringBuilder("<!DOCTYPE html>\r\n<html lang=\"en\">\r\n<head>\r\n    <meta charset=\"utf-8\">\r\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\r\n    <title>Invoice - iTAS Tourism</title>\r\n    <style>\r\n        * {\r\n            margin: 0;\r\n            padding: 0;\r\n            box-sizing: border-box;\r\n        }\r\n        \r\n        body {\r\n            font-family: Arial, sans-serif;\r\n            background: #f6f6f6;\r\n            padding: 10px;\r\n            color: #333;\r\n            font-size: 12px;\r\n            line-height: 1.2;\r\n        }\r\n        \r\n        .invoice-wrap {\r\n            max-width: 900px;\r\n            margin: 0 auto;\r\n            background: #fff;\r\n            border-radius: 4px;\r\n            padding: 15px;\r\n            box-shadow: 0 0 5px rgba(0,0,0,0.1);\r\n        }\r\n        \r\n        .header {\r\n            display: flex;\r\n            justify-content: space-between;\r\n            align-items: flex-start;\r\n            border-bottom: 1px solid #e74c3c;\r\n            padding-bottom: 10px;\r\n            margin-bottom: 10px;\r\n        }\r\n        \r\n        .logo {\r\n            flex: 0 0 120px;\r\n        }\r\n        \r\n        .logo-placeholder {\r\n            width: 120px;\r\n            height: 60px;\r\n            background: #f0f0f0;\r\n            border: 1px dashed #ccc;\r\n            display: flex;\r\n            align-items: center;\r\n            justify-content: center;\r\n            color: #777;\r\n            font-size: 10px;\r\n        }\r\n        \r\n        .company {\r\n            text-align: center;\r\n            flex: 1;\r\n            padding: 0 10px;\r\n        }\r\n        \r\n        .company h1 {\r\n            margin: 0 0 3px 0;\r\n            font-size: 20px;\r\n            color: #2c3e50;\r\n        }\r\n        \r\n        .company p {\r\n            margin: 1px 0;\r\n            font-size: 10px;\r\n            color: #555;\r\n        }\r\n        \r\n        .customer-section {\r\n            display: flex;\r\n            justify-content: space-between;\r\n            margin: 10px 0;\r\n        }\r\n        \r\n        .customer-details {\r\n            width: 65%;\r\n        }\r\n        \r\n        .invoice-details {\r\n            border: 1px solid #000;\r\n            padding: 8px;\r\n            width: 32%;\r\n            font-size: 11px;\r\n        }\r\n        \r\n        .invoice-details table {\r\n            width: 100%;\r\n        }\r\n        \r\n        .invoice-details td {\r\n            padding: 1px 0;\r\n        }\r\n        \r\n        .info-table {\r\n            width: 100%;\r\n            border-collapse: collapse;\r\n            font-size: 11px;\r\n        }\r\n        \r\n        .info-table td {\r\n            padding: 3px;\r\n            vertical-align: top;\r\n        }\r\n        \r\n        .info-table .label {\r\n            font-weight: 700;\r\n            width: 120px;\r\n        }\r\n        \r\n        .items-table {\r\n            width: 100%;\r\n            border-collapse: collapse;\r\n            margin: 10px 0;\r\n            font-size: 11px;\r\n        }\r\n        \r\n        .items-table th, .items-table td {\r\n            border: 1px solid #000;\r\n            padding: 6px;\r\n            text-align: left;\r\n        }\r\n        \r\n        .items-table th {\r\n            background: #eee;\r\n            font-weight: 700;\r\n        }\r\n        \r\n        .combined-section {\r\n            display: flex;\r\n            justify-content: space-between;\r\n            margin-top: 10px;\r\n            border: 1px solid #ddd;\r\n            padding: 8px;\r\n            background: #f9f9f9;\r\n        }\r\n        \r\n        .bank-details {\r\n            width: 40%;\r\n            font-size: 10px;\r\n        }\r\n        \r\n        .amount-words {\r\n            width: 25%;\r\n            font-size: 10px;\r\n            font-weight: 700;\r\n        }\r\n        \r\n        .totals {\r\n            width: 30%;\r\n        }\r\n        \r\n        .totals table {\r\n            width: 100%;\r\n            border-collapse: collapse;\r\n            font-size: 11px;\r\n        }\r\n        \r\n        .totals td {\r\n            padding: 4px;\r\n            border: 1px solid #000;\r\n        }\r\n        \r\n        .totals td.label {\r\n            background: #f3f3f3;\r\n            width: 60%;\r\n            font-weight: 700;\r\n        }\r\n        \r\n        .footer {\r\n            display: flex;\r\n            justify-content: space-between;\r\n            align-items: flex-end;\r\n            margin-top: 15px;\r\n            padding-top: 10px;\r\n            border-top: 1px solid #ddd;\r\n        }\r\n        \r\n        .stamp {\r\n            text-align: center;\r\n        }\r\n        \r\n        .stamp-placeholder {\r\n            width: 80px;\r\n            height: 60px;\r\n            background: #f0f0f0;\r\n            border: 1px dashed #ccc;\r\n            display: flex;\r\n            align-items: center;\r\n            justify-content: center;\r\n            color: #777;\r\n            font-size: 9px;\r\n            margin: 0 auto;\r\n        }\r\n        \r\n        .stamp div {\r\n            font-size: 9px;\r\n            margin-top: 3px;\r\n        }\r\n        \r\n        .highlight {\r\n            color: #e74c3c;\r\n            font-weight: 700;\r\n        }\r\n        \r\n        .text-right {\r\n            text-align: right;\r\n        }\r\n        \r\n        @media print {\r\n            body {\r\n                background: #fff;\r\n                padding: 0;\r\n                margin: 0;\r\n            }\r\n            \r\n            .invoice-wrap {\r\n                box-shadow: none;\r\n                padding: 10px;\r\n                margin: 0;\r\n            }\r\n        }\r\n    </style>\r\n</head>\r\n<body>\r\n<div class=\"invoice-wrap\">\r\n\r\n    <div class=\"header\">\r\n        <div class=\"logo\">\r\n            <img class=\"logo-placeholder\" src=\"https://ashtavinayak.itastourism.com/images/ITAS%20LOGO.jpeg\" alt=\"Ashtavinayak\">\r\n        </div>\r\n        <div class=\"company\">\r\n            <h1>iTAS TOURISM</h1>\r\n            <p>Sahyog Nagar, Gajanan Hsg. Society, Akshay Collection, Po-Rupeenagar, Tal-Haveli, Dist-Pune</p>\r\n            <p>Contact: +91 90496 87995 | Email: itastourism@gmail.com</p>\r\n            <p>GSTN: 27CELPS3061L1ZY | STATE: MAHARASHTRA | CODE: 27</p>\r\n        </div>\r\n    </div>\r\n\r\n    <div class=\"customer-section\">\r\n        <div class=\"customer-details\">\r\n            <table class=\"info-table\">\r\n                <tr><td class=\"label\">Customer Name:</td><td><span class=\"highlight\">%Customer Name%</span></td></tr>\r\n                <tr><td class=\"label\">Address:</td><td><span class=\"highlight\">%Address%</span></td></tr>\r\n                <tr><td class=\"label\">GSTN:</td><td><span class=\"highlight\">%GSTN%</span></td></tr>\r\n                <tr><td class=\"label\">State Code:</td><td><span class=\"highlight\">27</span></td></tr>\r\n                <tr><td class=\"label\">Consignee Name:</td><td><span class=\"highlight\">%Consignee Name%</span></td></tr>\r\n            </table>\r\n        </div>\r\n        <div class=\"invoice-details\">\r\n            <table>\r\n                <tr><td><strong>Invoice No.</strong></td><td>: <span class=\"highlight\">%Invoice No%</span></td></tr>\r\n                <tr><td><strong>Date</strong></td><td>: <span class=\"highlight\">%Date%</span></td></tr>\r\n                <tr><td><strong>Vehicle No</strong></td><td>: <span class=\"highlight\">%Vehicle No%</span></td></tr>\r\n                <tr><td><strong>Driver</strong></td><td>: <span class=\"highlight\">%Driver%</span></td></tr>\r\n            </table>\r\n        </div>\r\n    </div>\r\n\r\n    <table class=\"items-table\">\r\n        <thead>\r\n            <tr>\r\n                <th>Sr.No</th>\r\n                <th>Description</th>\r\n                <th>Qty</th>\r\n                <th>Unit</th>\r\n                <th>Rate</th>\r\n                <th>Net Amount</th>\r\n            </tr>\r\n        </thead>\r\n        <tbody>\r\n            <tr>\r\n                <td>1</td>\r\n                <td><span class=\"highlight\">%Desc%</span></td>\r\n                <td>1</td>\r\n                <td>No(s)</td>\r\n                <td class=\"text-right\"><span class=\"highlight\">%Rate%</span></td>\r\n                <td class=\"text-right\"><span class=\"highlight\">%Net Amount%</span></td>\r\n            </tr>\r\n        </tbody>\r\n    </table>\r\n\r\n    <div class=\"combined-section\">\r\n        <div class=\"bank-details\">\r\n            <strong>Beneficiary Name:</strong> ITAS TOURISM<br>\r\n            <strong>Bank Name:</strong> Bank of Maharashtra<br>\r\n            <strong>A/C No.:</strong> 60309085503<br>\r\n            <strong>IFSC:</strong> MAHB0001132<br><br>\r\n            <strong>Amount in Words: </strong><span class=\"highlight\">%Rupees in words</span>\r\n        </div>\r\n        \r\n        <div class=\"totals\">\r\n            <table>\r\n                <tr><td class=\"label\">Sub Total:</td><td class=\"text-right\"><span class=\"highlight\">%Sub Total%</span></td></tr>\r\n                <tr><td class=\"label\">CGST:</td><td class=\"text-right\"><span class=\"highlight\">%CGST%</span></td></tr>\r\n                <tr><td class=\"label\">SGST:</td><td class=\"text-right\"><span class=\"highlight\">%SGST%</span></td></tr>\r\n                <tr><td class=\"label\">Total GST:</td><td class=\"text-right\"><span class=\"highlight\">%Total GST%</span></td></tr>\r\n                <tr><td class=\"label\">Total Amount:</td><td class=\"text-right\"><span class=\"highlight\">%Total Amount%</span></td></tr>\r\n            </table>\r\n        </div>\r\n    </div>\r\n\r\n    <div class=\"footer\">\r\n        <div>Receiver's Signature & Stamp</div>\r\n        <div class=\"stamp\">\r\n            <img class=\"stamp-placeholder\" src=\"https://ashtavinayak.itastourism.com/images/ITAS%20STAMP.jpeg\" alt=\"Ashtavinayak\">\r\n            <div>Authorized Signatory</div>\r\n        </div>\r\n    </div>\r\n\r\n</div>\r\n\r\n\r\n</body>\r\n</html>");
-
-
-                //Customer Info
-                builder.Replace("%Customer Name%", booking.User?.UserName ?? "N/A");
-                builder.Replace("%Consignee Name%", booking.User?.UserName ?? "N/A");
-                builder.Replace("%Address%", "N/A");
-                builder.Replace("%GSTN%", "N/A");
-
-                builder.Replace("%Date%", booking.BookingDate?.ToString("dd-MMM-yyyy") ?? "N/A");
-                builder.Replace("%Invoice No%", GenerateInvoiceNumber(bookingId, DateTime.Now));
+                // Vehicle details (only for bus trips with TripId)
+                string vehicleNo = "N/A", driverName = "N/A";
                 if (booking.TripId != null)
                 {
-                    var vehicale = await _context.Vehicles.Where(x => x.TripId == booking.TripId && x.IsDeleted == false).FirstOrDefaultAsync();
-                    if (vehicale != null)
+                    var vehicle = await _context.Vehicles
+                        .Where(x => x.TripId == booking.TripId && x.IsDeleted == false)
+                        .FirstOrDefaultAsync();
+                    if (vehicle != null) { vehicleNo = vehicle.VehicleNumber; driverName = vehicle.DriverName; }
+                }
+
+                // Package description (car bookings via FamilyBooking)
+                string packageDesc = "Ashtavinayak Booking";
+                var familyBooking = await _context.FamilyBookings
+                    .Include(x => x.Package)
+                    .Where(x => x.BookingId == booking.BookingId)
+                    .FirstOrDefaultAsync();
+                if (familyBooking?.Package != null)
+                    packageDesc = familyBooking.Package.PackageName;
+
+                // Financials
+                decimal totalAmount = booking.TotalPayment ?? 0;
+                decimal subTotal    = Math.Round(totalAmount / 1.05m, 2);
+                decimal totalGST    = Math.Round(totalAmount - subTotal, 2);
+                decimal cgst        = Math.Round(totalGST / 2, 2);
+                decimal sgst        = Math.Round(totalGST / 2, 2);
+                decimal advance     = booking.Advance ?? 0;
+                decimal balanceDue  = totalAmount - advance;
+
+                string invoiceNo    = GenerateInvoiceNumber(bookingId, DateTime.Now);
+                string bookingDate  = booking.BookingDate?.ToString("dd-MMM-yyyy") ?? "N/A";
+                string customerName = booking.User?.UserName ?? "N/A";
+                string phone        = booking.User?.PhoneNumber ?? "N/A";
+                string pickup       = booking.PickUpPointName ?? "N/A";
+                string drop         = booking.Droppoint ?? "N/A";
+
+                // --- Build PDF with QuestPDF ---
+                var pdfBytes = Document.Create(container =>
+                {
+                    container.Page(page =>
                     {
-                        builder.Replace("%Vehicle No%", vehicale.VehicleNumber);
-                        builder.Replace("%Driver%", vehicale.DriverName);
-                    }
-                    else
-                    {
-                        builder.Replace("%Vehicle No%", "N/A");
-                        builder.Replace("%Driver%", "N/A");
-                    }
-                }
-                else
-                {
-                    builder.Replace("%Vehicle No%", "N/A");
-                    builder.Replace("%Driver%", "N/A");
-                }
+                        page.Size(PageSizes.A4);
+                        page.Margin(25);
+                        page.DefaultTextStyle(t => t.FontSize(10));
 
-                //Particular
+                        page.Content().Column(col =>
+                        {
+                            // ── HEADER ──────────────────────────────────────
+                            col.Item()
+                                .BorderBottom(2).BorderColor(Colors.Red.Medium)
+                                .PaddingBottom(8)
+                                .Row(row =>
+                                {
+                                    row.RelativeItem().Column(c =>
+                                    {
+                                        c.Item().Text("iTAS Tourism").Bold().FontSize(20).FontColor(Colors.Blue.Darken3);
+                                        c.Item().Text("Ashtavinayak Yatra Services").FontSize(10).FontColor(Colors.Grey.Darken1);
+                                        c.Item().Text("Pune, Maharashtra, India").FontSize(9).FontColor(Colors.Grey.Medium);
+                                    });
+                                    row.ConstantItem(160).AlignRight().Column(c =>
+                                    {
+                                        c.Item().AlignRight().Text("TAX INVOICE").Bold().FontSize(15).FontColor(Colors.Red.Medium);
+                                        c.Item().AlignRight().Text($"Invoice No: {invoiceNo}").FontSize(9);
+                                        c.Item().AlignRight().Text($"Date: {bookingDate}").FontSize(9);
+                                        c.Item().AlignRight().Text($"Booking ID: #{bookingId}").FontSize(9);
+                                    });
+                                });
 
-                var familyBooking = await _context.FamilyBookings.Include(x => x.Package).Where(x => x.BookingId == booking.BookingId).FirstOrDefaultAsync();
-                if (familyBooking != null)
-                {
-                    builder.Replace("%Desc%", familyBooking.Package.PackageName);
-                }
-                else
-                {
-                    builder.Replace("%Desc%", "Ashtavinayak Booking");
-                }
-                decimal subTotal = (decimal)booking.TotalPayment / 1.05m;
-                decimal totalGST = (decimal)booking.TotalPayment - subTotal;
-                decimal cgst = totalGST / 2;
-                decimal sgst = totalGST / 2;
-                builder.Replace("%Rate%", subTotal.ToString("0.00"));
-                builder.Replace("%Net Amount%", subTotal.ToString("0.00"));
-                builder.Replace("%Sub Total%", subTotal.ToString("0.00"));
-                builder.Replace("%CGST%", cgst.ToString("0.00"));
-                builder.Replace("%SGST%", sgst.ToString("0.00"));
-                builder.Replace("%Total GST%", totalGST.ToString("0.00"));
-                builder.Replace("%Total Amount%", booking.TotalPayment?.ToString("0.00") ?? "0.00");
+                            col.Item().PaddingTop(10).Row(row =>
+                            {
+                                // Customer box
+                                row.RelativeItem()
+                                    .Border(1).BorderColor(Colors.Grey.Lighten1)
+                                    .Padding(8).Column(c =>
+                                    {
+                                        c.Item().Text("Bill To:").Bold().FontSize(10).FontColor(Colors.Grey.Darken2);
+                                        c.Item().PaddingTop(3).Text(customerName).Bold().FontSize(11);
+                                        c.Item().Text($"Phone: {phone}").FontSize(9);
+                                    });
+                                row.ConstantItem(8);
+                                // Trip details box
+                                row.RelativeItem()
+                                    .Border(1).BorderColor(Colors.Grey.Lighten1)
+                                    .Padding(8).Column(c =>
+                                    {
+                                        c.Item().Text("Trip Details:").Bold().FontSize(10).FontColor(Colors.Grey.Darken2);
+                                        c.Item().PaddingTop(3).Text($"Vehicle No: {vehicleNo}").FontSize(9);
+                                        c.Item().Text($"Driver: {driverName}").FontSize(9);
+                                        c.Item().Text($"Pickup: {pickup}").FontSize(9);
+                                        c.Item().Text($"Drop: {drop}").FontSize(9);
+                                    });
+                            });
 
-                builder.Replace("%Rupees in words", AmountInWords(booking.TotalPayment ?? 0));
+                            // ── ITEMS TABLE ──────────────────────────────────
+                            col.Item().PaddingTop(12).Table(table =>
+                            {
+                                table.ColumnsDefinition(cols =>
+                                {
+                                    cols.ConstantColumn(30);
+                                    cols.RelativeColumn(5);
+                                    cols.RelativeColumn(2);
+                                });
 
-                HtmlToPdf converter = new HtmlToPdf();
-                PdfDocument doc = converter.ConvertHtmlString(builder.ToString());
-                byte[] receiptImgBytes = doc.Save();
-                doc.Close();
-                string billInvoice = System.Convert.ToBase64String(receiptImgBytes);
+                                static IContainer HeaderCell(IContainer c) =>
+                                    c.Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Medium).Padding(5);
 
-                return (true, "Invoice Generated Succssefuly.", billInvoice);
+                                static IContainer BodyCell(IContainer c) =>
+                                    c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(5);
+
+                                table.Header(h =>
+                                {
+                                    h.Cell().Element(HeaderCell).Text("Sr.").Bold();
+                                    h.Cell().Element(HeaderCell).Text("Description").Bold();
+                                    h.Cell().Element(HeaderCell).AlignRight().Text("Amount (Rs.)").Bold();
+                                });
+
+                                table.Cell().Element(BodyCell).Text("1");
+                                table.Cell().Element(BodyCell).Text(packageDesc);
+                                table.Cell().Element(BodyCell).AlignRight().Text($"{subTotal:0.00}");
+                            });
+
+                            // ── TOTALS + BANK ────────────────────────────────
+                            col.Item().PaddingTop(12).Row(row =>
+                            {
+                                // Bank details
+                                row.RelativeItem()
+                                    .Background(Colors.Grey.Lighten4)
+                                    .Border(1).BorderColor(Colors.Grey.Lighten2)
+                                    .Padding(8).Column(c =>
+                                    {
+                                        c.Item().Text("Bank Details:").Bold().FontSize(10);
+                                        c.Item().PaddingTop(3).Text("Bank Name: Bank of Maharashtra").FontSize(9);
+                                        c.Item().Text("A/C No.: 60309085503").FontSize(9);
+                                        c.Item().Text("IFSC: MAHB0001132").FontSize(9);
+                                        c.Item().PaddingTop(6).Text($"Amount in Words:").FontSize(9).Bold();
+                                        c.Item().Text($"{AmountInWords(totalAmount)} Rupees Only").FontSize(9).Italic();
+                                    });
+
+                                row.ConstantItem(8);
+
+                                // Totals
+                                row.ConstantItem(190).Table(t =>
+                                {
+                                    t.ColumnsDefinition(c => { c.RelativeColumn(3); c.RelativeColumn(2); });
+
+                                    void Row(string label, string value, bool bold = false)
+                                    {
+                                        var lc = t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Text(label).FontSize(9);
+                                        if (bold) lc.Bold();
+                                        var vc = t.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).AlignRight().Text(value).FontSize(9);
+                                        if (bold) vc.Bold();
+                                    }
+
+                                    Row("Sub Total:", $"Rs. {subTotal:0.00}");
+                                    Row("CGST (2.5%):", $"Rs. {cgst:0.00}");
+                                    Row("SGST (2.5%):", $"Rs. {sgst:0.00}");
+                                    Row("Total GST:", $"Rs. {totalGST:0.00}");
+                                    Row("Total Amount:", $"Rs. {totalAmount:0.00}", bold: true);
+                                    Row("Advance Paid:", $"Rs. {advance:0.00}");
+                                    Row("Balance Due:", $"Rs. {balanceDue:0.00}", bold: true);
+                                });
+                            });
+
+                            // ── SIGNATURE ────────────────────────────────────
+                            col.Item().PaddingTop(24).Row(row =>
+                            {
+                                row.RelativeItem().Text("Receiver's Signature & Stamp").FontSize(9).FontColor(Colors.Grey.Darken1);
+                                row.RelativeItem().AlignRight().Column(c =>
+                                {
+                                    c.Item().AlignRight().Text("For iTAS Tourism").Bold().FontSize(9);
+                                    c.Item().PaddingTop(18).AlignRight().Text("Authorized Signatory").FontSize(9).FontColor(Colors.Grey.Darken1);
+                                });
+                            });
+
+                            // ── FOOTER NOTE ──────────────────────────────────
+                            col.Item().PaddingTop(12)
+                                .Background(Colors.Grey.Lighten4).Padding(6)
+                                .Text("This is a computer-generated invoice. Thank you for choosing Ashtavinayak Yatra!")
+                                .FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
+                        });
+                    });
+                }).GeneratePdf();
+
+                string base64Invoice = Convert.ToBase64String(pdfBytes);
+                return (true, "Invoice Generated Successfully.", base64Invoice);
             }
-            catch (Exception ex) {
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "GetInvoiceAsync failed for BookingId={BookingId}", bookingId);
                 return (false, "An unexpected error occurred. Please try again.", null);
             }

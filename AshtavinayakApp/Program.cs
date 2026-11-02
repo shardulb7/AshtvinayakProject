@@ -1,3 +1,4 @@
+﻿using QuestPDF.Infrastructure;
 using AshtavinayakAPP.Data;
 using AshtavinayakAPP.HealthChecks;
 using AshtavinayakAPP.Models;
@@ -268,6 +269,7 @@ builder.Services.AddSession(options =>
 });
 
 // Build the app
+QuestPDF.Settings.License = LicenseType.Community;
 var app = builder.Build();
 
 // AUTO-MIGRATE: Apply any pending EF Core migrations on startup.
