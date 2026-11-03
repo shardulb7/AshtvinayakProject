@@ -637,12 +637,12 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 if (familyBooking?.Package != null)
                     packageDesc = familyBooking.Package.PackageName;
 
-                // Financials
-                decimal totalAmount = booking.TotalPayment ?? 0;
-                decimal subTotal    = Math.Round(totalAmount / 1.05m, 2);
-                decimal totalGST    = Math.Round(totalAmount - subTotal, 2);
-                decimal cgst        = Math.Round(totalGST / 2, 2);
-                decimal sgst        = Math.Round(totalGST / 2, 2);
+                // Financials -- GST added ON TOP (5% = 2.5% CGST + 2.5% SGST)
+                decimal subTotal    = booking.TotalPayment ?? 0;
+                decimal cgst        = Math.Round(subTotal * 0.025m, 2);
+                decimal sgst        = Math.Round(subTotal * 0.025m, 2);
+                decimal totalGST    = cgst + sgst;
+                decimal totalAmount = subTotal + totalGST;
                 decimal advance     = booking.Advance ?? 0;
                 decimal balanceDue  = totalAmount - advance;
 
@@ -796,6 +796,11 @@ namespace AshtavinayakAPP.Services.BookingSrc
                                 .Background(Colors.Grey.Lighten4).Padding(6)
                                 .Text("This is a computer-generated invoice. Thank you for choosing Ashtavinayak Yatra!")
                                 .FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
+
+                            // -- GSTIN FOOTER --
+                            col.Item().PaddingTop(8).AlignCenter()
+                                .Text("GSTIN: 27CELPS3061L1ZY")
+                                .FontSize(8).FontColor(Colors.Grey.Darken1);
                         });
                     });
                 }).GeneratePdf();
