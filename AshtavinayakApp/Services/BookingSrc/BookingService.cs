@@ -675,6 +675,7 @@ namespace AshtavinayakAPP.Services.BookingSrc
                                         c.Item().Text("iTAS Tourism").Bold().FontSize(20).FontColor(Colors.Blue.Darken3);
                                         c.Item().Text("Ashtavinayak Yatra Services").FontSize(10).FontColor(Colors.Grey.Darken1);
                                         c.Item().Text("Pune, Maharashtra, India").FontSize(9).FontColor(Colors.Grey.Medium);
+                                         c.Item().Text("GSTIN: 27CELPS3061L1ZY").FontSize(9).FontColor(Colors.Grey.Medium);
                                     });
                                     row.ConstantItem(160).AlignRight().Column(c =>
                                     {
@@ -796,11 +797,6 @@ namespace AshtavinayakAPP.Services.BookingSrc
                                 .Background(Colors.Grey.Lighten4).Padding(6)
                                 .Text("This is a computer-generated invoice. Thank you for choosing Ashtavinayak Yatra!")
                                 .FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
-
-                            // -- GSTIN FOOTER --
-                            col.Item().PaddingTop(8).AlignCenter()
-                                .Text("GSTIN: 27CELPS3061L1ZY")
-                                .FontSize(8).FontColor(Colors.Grey.Darken1);
                         });
                     });
                 }).GeneratePdf();
