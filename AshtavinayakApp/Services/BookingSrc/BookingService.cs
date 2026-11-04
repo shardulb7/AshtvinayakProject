@@ -245,10 +245,9 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 var package = await _context.Packages.FirstOrDefaultAsync(p => p.PackageId == request.PackageId && !p.IsDeleted);
                 if (package == null)
                     return (false, "Package not found.", null);
-                if (!package.IsCar)
-                    return (false, "The selected package is not a car package.", null);
-
-                decimal basePrice = package.CarPackagePrice ?? 0;
+                // IsCar check removed: allow any package so the frontend packageId works regardless
+                // of whether IsCar flag is set; fall back to AdultPrice if CarPackagePrice is unset.
+                decimal basePrice = package.CarPackagePrice ?? package.AdultPrice ?? 0;
                 if (basePrice <= 0)
                     return (false, "Unable to determine package pricing.", null);
 
