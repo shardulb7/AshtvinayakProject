@@ -72,7 +72,7 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 if (package == null)
                     return (false, "Package not found for this trip.", null);
 
-                decimal computedTotalPayment =
+                decimal basePayment =
                     (request.Adults ?? 0) * (package.AdultPrice ?? 0)
                     + (request.Childwithseat ?? 0) * (package.Child3To8YrswithSeat ?? 0)
                     + (request.Childwithoutseat ?? 0) * (package.Child3To8YrsWithoutSeat ?? 0);
@@ -83,8 +83,12 @@ namespace AshtavinayakAPP.Services.BookingSrc
                     && package.FamilyRoomChargePerPerson.Value > 0)
                 {
                     int totalPassengers = (request.Adults ?? 0) + (request.Childwithseat ?? 0) + (request.Childwithoutseat ?? 0);
-                    computedTotalPayment += totalPassengers * package.FamilyRoomChargePerPerson.Value;
+                    basePayment += totalPassengers * package.FamilyRoomChargePerPerson.Value;
                 }
+
+                // TotalPayment stored in DB is GST-inclusive (base + 5%) matching what Razorpay charges.
+                // The invoice extracts the base via / 1.05m for the breakdown display.
+                decimal computedTotalPayment = Math.Round(basePayment * 1.05m, 2);
 
                 if (computedTotalPayment <= 0)
                     return (false, "Unable to determine package pricing for the given passenger counts.", null);
@@ -637,8 +641,9 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 if (familyBooking?.Package != null)
                     packageDesc = familyBooking.Package.PackageName;
 
-                // Financials -- GST added ON TOP (5% = 2.5% CGST + 2.5% SGST)
-                decimal subTotal    = booking.TotalPayment ?? 0;
+                // Financials: TotalPayment in DB is GST-inclusive (base * 1.05).
+                // Extract base for invoice breakdown: subTotal = TotalPayment / 1.05
+                decimal subTotal    = Math.Round((booking.TotalPayment ?? 0) / 1.05m, 2);
                 decimal cgst        = Math.Round(subTotal * 0.025m, 2);
                 decimal sgst        = Math.Round(subTotal * 0.025m, 2);
                 decimal totalGST    = cgst + sgst;
