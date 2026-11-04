@@ -97,7 +97,6 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 // differently from our Math.Round, so a 1-2 paisa diff is expected.
                 if (request.Advance.HasValue && request.Advance.Value > computedTotalPayment + 2.00m)
                     return (false, "Advance amount cannot exceed the total payment.", null);
-                    return (false, "Advance amount cannot exceed the total payment.", null);
 
                 if (request.TotalPayment.HasValue && request.TotalPayment.Value != computedTotalPayment)
                 {
