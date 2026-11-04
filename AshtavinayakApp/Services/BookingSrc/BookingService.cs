@@ -93,7 +93,10 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 if (computedTotalPayment <= 0)
                     return (false, "Unable to determine package pricing for the given passenger counts.", null);
 
-                if (request.Advance.HasValue && request.Advance.Value > computedTotalPayment)
+                // Allow up to +2 rupee tolerance: Razorpay rounds GST to nearest paisa
+                // differently from our Math.Round, so a 1-2 paisa diff is expected.
+                if (request.Advance.HasValue && request.Advance.Value > computedTotalPayment + 2.00m)
+                    return (false, "Advance amount cannot exceed the total payment.", null);
                     return (false, "Advance amount cannot exceed the total payment.", null);
 
                 if (request.TotalPayment.HasValue && request.TotalPayment.Value != computedTotalPayment)
@@ -649,7 +652,7 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 decimal totalGST    = cgst + sgst;
                 decimal totalAmount = subTotal + totalGST;
                 decimal advance     = booking.Advance ?? 0;
-                decimal balanceDue  = totalAmount - advance;
+                decimal balanceDue  = Math.Max(0, totalAmount - advance);
 
                 string invoiceNo    = GenerateInvoiceNumber(bookingId, DateTime.Now);
                 string bookingDate  = booking.BookingDate?.ToString("dd-MMM-yyyy") ?? "N/A";
