@@ -1,4 +1,4 @@
-﻿using AshtavinayakAPP.Controllers;
+using AshtavinayakAPP.Controllers;
 using AshtavinayakAPP.Models;
 using AshtavinayakAPP.Services.SmsService;
 using Microsoft.Data.SqlClient;
@@ -253,7 +253,7 @@ namespace AshtavinayakAPP.Services.BookingSrc
 
                 // Additional charges: adults beyond pkgPersonCount + kids
                 int coveredPeople  = package.PkgPersonCount ?? 0;
-                int extraAdults    = Math.Max(0, (request.Adults ?? 0) - coveredPeople);
+                int extraAdults    = request.Adults ?? 0; // frontend sends extra adults directly (beyond pkgPersonCount)
                 int kidsWithSeat   = request.Childwithseat ?? 0;
                 int kidsWithoutSeat = request.Childwithoutseat ?? 0;
 
