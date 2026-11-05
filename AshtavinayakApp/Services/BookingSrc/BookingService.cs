@@ -1,4 +1,4 @@
-using AshtavinayakAPP.Controllers;
+﻿using AshtavinayakAPP.Controllers;
 using AshtavinayakAPP.Models;
 using AshtavinayakAPP.Services.SmsService;
 using Microsoft.Data.SqlClient;
@@ -261,9 +261,12 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 decimal kidsWithSeatCharge     = kidsWithSeat    * (package.Child3To8YrswithSeat   ?? 0);
                 decimal kidsWithoutSeatCharge  = kidsWithoutSeat * (package.Child3To8YrsWithoutSeat ?? 0);
 
-                decimal computedTotalPayment = basePrice + extraAdultCharge + kidsWithSeatCharge + kidsWithoutSeatCharge;
+                    // GST-inclusive total (5%) -- mirrors CreateBookingWithSeatsAsync so invoicing is consistent.
+                decimal computedTotalPayment = Math.Round((basePrice + extraAdultCharge + kidsWithSeatCharge + kidsWithoutSeatCharge) * 1.05m, 2);
 
-                if (request.Advance.HasValue && request.Advance.Value > computedTotalPayment)
+                // Allow +2 rupee tolerance: Razorpay rounds GST differently from Math.Round,
+                // so a small paisa diff is expected (same pattern as bus booking, line 98).
+                if (request.Advance.HasValue && request.Advance.Value > computedTotalPayment + 2.00m)
                     return (false, "Advance amount cannot exceed the total payment.", null);
 
                 if (request.TotalPayment.HasValue && request.TotalPayment.Value != computedTotalPayment)
