@@ -648,8 +648,8 @@ namespace AshtavinayakAPP.Services.BookingSrc
                 // Financials: TotalPayment in DB is GST-inclusive (base * 1.05).
                 // Extract base for invoice breakdown: subTotal = TotalPayment / 1.05
                 decimal subTotal    = Math.Round((booking.TotalPayment ?? 0) / 1.05m, 2);
-                decimal cgst        = Math.Round(subTotal * 0.025m, 2);
-                decimal sgst        = Math.Round(subTotal * 0.025m, 2);
+                decimal cgst        = Math.Round(subTotal * 0.025m, 2, MidpointRounding.AwayFromZero);
+                decimal sgst        = Math.Round(subTotal * 0.025m, 2, MidpointRounding.AwayFromZero);
                 decimal totalGST    = cgst + sgst;
                 decimal totalAmount = subTotal + totalGST;
                 decimal advance     = booking.Advance ?? 0;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -49,6 +49,23 @@ namespace AshtavinayakAPP.Controllers
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
+
+            // Join with Bookings table: BookCarAsync saves TotalPayment/Advance/PickUpPointName
+            // into the Bookings table, not FamilyBooking -- so we pull them here for the panel.
+            var bookingIds  = familyBookings.Select(f => f.BookingId).ToList();
+            var bookingsMap = await _context.Bookings
+                .Where(b => bookingIds.Contains(b.BookingId))
+                .ToDictionaryAsync(b => b.BookingId);
+
+            foreach (var fb in familyBookings)
+            {
+                if (bookingsMap.TryGetValue(fb.BookingId, out var booking))
+                {
+                    fb.TotalPayment = booking.TotalPayment;
+                    fb.Advance      = booking.Advance;
+                    fb.PickupPoint  = booking.PickUpPointName ?? booking.Droppoint;
+                }
+            }
 
             ViewData["TotalPages"]  = totalPages;
             ViewData["CurrentPage"] = page;
