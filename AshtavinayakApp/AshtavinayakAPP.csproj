@@ -26,6 +26,7 @@
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
 		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.4.0" />
 		<PackageReference Include="QuestPDF" Version="2024.10.4" />
+		<PackageReference Include="jose-jwt" Version="4.1.0" />
 		<PackageReference Include="Razorpay" Version="3.3.2" />
 		<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.4.0" />
 		<PackageReference Include="System.Security.Claims" Version="4.3.0" />
@@ -41,6 +42,10 @@
 	<ItemGroup>
 	  <Content Update="Views\Packages\Delete.cshtml">
 	    <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+	  </Content>
+	  <!-- PEM keys: include in publish output so PayGlocalService can read them at runtime -->
+	  <Content Include="keys\*.pem">
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 	  </Content>
 	</ItemGroup>
