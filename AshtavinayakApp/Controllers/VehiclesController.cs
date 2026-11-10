@@ -102,8 +102,12 @@ namespace AshtavinayakAPP.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create([Bind("VehicleId,VehicleType,VehicleName,VehicleNumber,TotalSeats,DriverName,DriverContact,TripId")] Vehicle vehicle)
         {
+            // Trip is a navigation property not submitted by the form — remove from ModelState
+            // so it doesn't block IsValid (non-nullable reference types are treated as required)
+            ModelState.Remove("Trip");
+            ModelState.Remove("Notifications");
 
-            if (ModelState.IsValid)   // HIGH-04: was incorrectly `|| vehicle.Trip == null` which always short-circuited validation
+            if (ModelState.IsValid)
             {
 
                 _context.Add(vehicle);
