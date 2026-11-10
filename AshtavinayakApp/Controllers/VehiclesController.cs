@@ -66,6 +66,7 @@ namespace AshtavinayakAPP.Controllers
 
             ViewData["TotalPages"] = totalPages;
             ViewData["CurrentPage"] = page;
+            ViewBag.AllTrips = await _context.Trips.Where(t => !t.IsDeleted).OrderBy(t => t.TourName).ToListAsync();
 
             return View(vehicles);
         }
@@ -231,6 +232,40 @@ namespace AshtavinayakAPP.Controllers
             }
 
             await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        // POST: Vehicles/SendSmsForTrip
+        // Sends vehicle/driver SMS to all passengers of the selected trip — does NOT change stored TripId
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendSmsForTrip(int vehicleId, int tripId)
+        {
+            var vehicle = await _context.Vehicles.FindAsync(vehicleId);
+            if (vehicle == null)
+                return NotFound();
+
+            var tripName = await _context.Trips
+                .Where(t => t.TripId == tripId)
+                .Select(t => t.TourName)
+                .FirstOrDefaultAsync() ?? "your";
+
+            var bookingsData = await _bookingService.GetBookingByTripIdAsync(tripId);
+
+            int sentCount = 0;
+            foreach (var booking in bookingsData)
+            {
+                var phone = booking.User?.PhoneNumber;
+                if (!string.IsNullOrEmpty(phone))
+                {
+                    var message = $"Hello {booking.User!.UserName}, Vehicle and driver details for your {tripName} trip are as below- Vehicle Reg No- {vehicle.VehicleNumber} Driver Name - {vehicle.DriverName}-{vehicle.DriverContact} HAPPY JOURNEY..!! -iTas";
+                    var vehicleTemplateId = _configuration["SmsGateway:VehicleTemplateId"] ?? string.Empty;
+                    await _smsService.SendAsync(phone, message, vehicleTemplateId);
+                    sentCount++;
+                }
+            }
+
+            TempData["SmsSent"] = $"SMS sent successfully to {sentCount} passenger(s) for trip '{tripName}'.";
             return RedirectToAction(nameof(Index));
         }
 
