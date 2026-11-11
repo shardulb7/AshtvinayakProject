@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using AshtavinayakAPP.Models;
+using AshtavinayakAPP.Services.SmsService;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace AshtavinayakAPP.Controllers
@@ -13,10 +14,17 @@ namespace AshtavinayakAPP.Controllers
     public class FamilyBookingsController : Controller
     {
         private readonly AshtvinayakTravelContext _context;
+        private readonly ISmsService _smsService;
+        private readonly IConfiguration _configuration;
 
-        public FamilyBookingsController(AshtvinayakTravelContext context)
+        public FamilyBookingsController(
+            AshtvinayakTravelContext context,
+            ISmsService smsService,
+            IConfiguration configuration)
         {
-            _context = context;
+            _context       = context;
+            _smsService    = smsService;
+            _configuration = configuration;
         }
 
         // GET: FamilyBookings
@@ -73,6 +81,45 @@ namespace AshtavinayakAPP.Controllers
             return View(familyBookings);
         }
 
+
+        // POST: FamilyBookings/SendSmsForCarBooking
+        // Sends vehicle/driver details SMS to the customer of a specific car booking.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendSmsForCarBooking(
+            int familyId,
+            string vehicleName,
+            string vehicleNumber,
+            string driverName,
+            string driverContact)
+        {
+            var booking = await _context.FamilyBookings
+                .Include(f => f.User)
+                .FirstOrDefaultAsync(f => f.FamilyId == familyId);
+
+            if (booking == null)
+            {
+                TempData["SmsError"] = "Booking not found.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var phone    = booking.User?.PhoneNumber;
+            var userName = booking.User?.UserName ?? "Customer";
+
+            if (!string.IsNullOrWhiteSpace(phone))
+            {
+                var message = $"Hello {userName}, Vehicle and driver details for your trip are as below- Vehicle Reg No- {vehicleNumber} Driver Name - {driverName}-{driverContact} HAPPY JOURNEY..!! -iTas";
+                var templateId = _configuration["SmsGateway:VehicleTemplateId"] ?? string.Empty;
+                await _smsService.SendAsync(phone, message, templateId);
+                TempData["SmsSent"] = $"SMS sent to {userName} ({phone}).";
+            }
+            else
+            {
+                TempData["SmsError"] = "Customer phone number not found.";
+            }
+
+            return RedirectToAction(nameof(Index));
+        }
 
         // GET: FamilyBookings/Details/5
         public async Task<IActionResult> Details(int? id)
