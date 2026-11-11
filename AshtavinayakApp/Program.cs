@@ -275,22 +275,34 @@ QuestPDF.Settings.License = LicenseType.Community;
 var app = builder.Build();
 
 // AUTO-MIGRATE: Apply any pending EF Core migrations on startup.
-// This is idempotent — safe to run on every restart. It creates the schema on a fresh
-// Azure SQL Database and applies any new migrations after deploys automatically.
-// Exceptions are logged and re-thrown so the app fails fast with a clear error if the DB
-// is unreachable or the migration fails (rather than silently starting broken).
-try
+// Wrapped with retry logic (5 attempts, exponential backoff) to handle transient
+// Azure SQL connection resets during container cold-start.
 {
-    using var migrationScope = app.Services.CreateScope();
-    var dbContext = migrationScope.ServiceProvider.GetRequiredService<AshtvinayakTravelContext>();
-    Log.Information("Applying EF Core migrations...");
-    await dbContext.Database.MigrateAsync();
-    Log.Information("EF Core migrations applied successfully.");
-}
-catch (Exception ex)
-{
-    Log.Fatal(ex, "Failed to apply EF Core migrations. The application cannot start.");
-    throw;
+    int maxRetries = 5;
+    int delayMs = 3000;
+    for (int attempt = 1; attempt <= maxRetries; attempt++)
+    {
+        try
+        {
+            using var migrationScope = app.Services.CreateScope();
+            var dbContext = migrationScope.ServiceProvider.GetRequiredService<AshtvinayakTravelContext>();
+            Log.Information("Applying EF Core migrations (attempt {Attempt}/{Max})...", attempt, maxRetries);
+            await dbContext.Database.MigrateAsync();
+            Log.Information("EF Core migrations applied successfully.");
+            break; // success — exit retry loop
+        }
+        catch (Exception ex) when (attempt < maxRetries)
+        {
+            Log.Warning(ex, "EF Core migration attempt {Attempt}/{Max} failed — retrying in {Delay}ms...", attempt, maxRetries, delayMs);
+            await Task.Delay(delayMs);
+            delayMs *= 2; // exponential backoff: 3s, 6s, 12s, 24s
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "EF Core migrations failed after {Max} attempts. The application cannot start.", maxRetries);
+            throw;
+        }
+    }
 }
 
 // Create the SQL-backed session cache table if it doesn't exist yet — idempotent, safe on

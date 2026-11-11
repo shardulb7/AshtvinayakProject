@@ -110,26 +110,10 @@ namespace AshtavinayakAPP.Controllers
             if (ModelState.IsValid)
             {
 
+                // SMS is NOT sent on Create — it is sent only when admin clicks
+                // "Send SMS" on the Vehicle List page (SendSmsForTrip action).
                 _context.Add(vehicle);
                 await _context.SaveChangesAsync();
-
-                var bokkingData = await _bookingService.GetBookingByTripIdAsync(tripId: vehicle.TripId);
-
-                var tripName = _context.Trips.Where(x => x.TripId == vehicle.TripId).Select(x => x.TourName).FirstOrDefault();
-
-                foreach (var booking in bokkingData)
-                {
-                    var phone = booking.User?.PhoneNumber;
-                    var userName = booking.User?.UserName ?? "Customer";
-
-                    if (!string.IsNullOrEmpty(phone))
-                    {
-                        var message = $"Hello {booking.User.UserName}, Vehicle and driver details for your {tripName} trip are as below- Vehicle Reg No- {vehicle.VehicleNumber} Driver Name - {vehicle.DriverName + "-" + vehicle.DriverContact} HAPPY JOURNEY..!! -iTas";
-
-                        var vehicleTemplateId = _configuration["SmsGateway:VehicleTemplateId"] ?? string.Empty;
-                        await _smsService.SendAsync(phone, message, vehicleTemplateId);
-                    }
-                }
 
                 return RedirectToAction(nameof(Index));
             }
