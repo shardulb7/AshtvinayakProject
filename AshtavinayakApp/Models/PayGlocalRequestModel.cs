@@ -13,9 +13,14 @@ namespace AshtavinayakAPP.Models
         public int?    UserId    { get; set; }
 
         // Optional billing details — shown on PayGlocal hosted page
-        public string? FirstName { get; set; }
-        public string? LastName  { get; set; }
-        public string? Email     { get; set; }
+        public string? FirstName         { get; set; }
+        public string? LastName          { get; set; }
+        public string? Email             { get; set; }
+        public string? Phone             { get; set; }
+        public string? AddressStreet1    { get; set; }
+        public string? AddressCity       { get; set; }
+        public string? AddressState      { get; set; }
+        public string? AddressPostalCode { get; set; }
     }
 }
 
