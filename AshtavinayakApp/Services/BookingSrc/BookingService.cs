@@ -35,6 +35,23 @@ namespace AshtavinayakAPP.Services.BookingSrc
             if (request.UserId == null)
                 return (false, "UserId is required.", null);
 
+            // Guard: If payment method is PayGlocal, verify the payment succeeded before booking
+            // TransactionReference holds the gid from PayGlocal InitiatePayment
+            if (!string.IsNullOrWhiteSpace(request.Transaction?.TransactionReference) &&
+                string.Equals(request.Transaction?.PaymentMethod, "PayGlocal", StringComparison.OrdinalIgnoreCase))
+            {
+                var pgTxn = await _context.PayGlocalTransactions
+                    .FirstOrDefaultAsync(t => t.Gid == request.Transaction.TransactionReference);
+
+                if (pgTxn == null)
+                    return (false, "Payment verification pending. Please wait a moment and try again.", null);
+
+                bool pgPaid = string.Equals(pgTxn.Status, "SENT_FOR_CAPTURE", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(pgTxn.Status, "AUTHORIZED",       StringComparison.OrdinalIgnoreCase);
+                if (!pgPaid)
+                    return (false, $"Payment was not successful ({pgTxn.Status}). Please try again.", null);
+            }
+
             // MED-15: EnableRetryOnFailure (added for DB resiliency) requires any manually-opened
             // transaction to run inside an execution strategy — retrying a bare BeginTransactionAsync
             // on a transient failure would throw InvalidOperationException instead. The strategy retries

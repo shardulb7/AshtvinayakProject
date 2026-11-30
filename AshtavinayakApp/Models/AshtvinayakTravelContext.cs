@@ -45,6 +45,8 @@ public partial class AshtvinayakTravelContext : DbContext
 
     public virtual DbSet<Transaction> Transactions { get; set; }
 
+    public virtual DbSet<PayGlocalTransaction> PayGlocalTransactions { get; set; }
+
     public virtual DbSet<Trip> Trips { get; set; }
 
     public virtual DbSet<TripRoute> TripRoutes { get; set; }

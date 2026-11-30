@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using AshtavinayakAPP.Models;
 using Jose;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace AshtavinayakAPP.Services.PayGlocal
 {
@@ -24,13 +26,18 @@ namespace AshtavinayakAPP.Services.PayGlocal
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _config;
         private readonly ILogger<PayGlocalService> _logger;
+        private readonly AshtvinayakTravelContext _context;
+        private readonly IMemoryCache _cache;
 
         public PayGlocalService(HttpClient httpClient, IConfiguration config,
-            ILogger<PayGlocalService> logger)
+            ILogger<PayGlocalService> logger, AshtvinayakTravelContext context,
+            IMemoryCache cache)
         {
             _httpClient = httpClient;
             _config     = config;
             _logger     = logger;
+            _context    = context;
+            _cache      = cache;
         }
 
         public async Task<(bool Success, string Message, object Data)> InitiatePaymentAsync(
@@ -186,11 +193,21 @@ namespace AshtavinayakAPP.Services.PayGlocal
                 string? gid    = result.TryGetProperty("gid",    out var gEl) ? gEl.GetString() : null;
                 string? status = result.TryGetProperty("status", out var sEl) ? sEl.GetString() : null;
 
-                // redirectUrl is nested inside "data" object
-                string? redUrl = null;
+                // redirectUrl and statusUrl are nested inside "data" object
+                string? redUrl    = null;
+                string? statusUrl = null;
                 if (result.TryGetProperty("data", out var dataEl))
                 {
-                    redUrl = dataEl.TryGetProperty("redirectUrl", out var rEl) ? rEl.GetString() : null;
+                    redUrl    = dataEl.TryGetProperty("redirectUrl", out var rEl)  ? rEl.GetString()  : null;
+                    statusUrl = dataEl.TryGetProperty("statusUrl",   out var suEl) ? suEl.GetString() : null;
+                }
+
+                // Cache statusUrl for 4 minutes (token expires in 5 min) — used by VerifyPayment
+                if (!string.IsNullOrWhiteSpace(gid) && !string.IsNullOrWhiteSpace(statusUrl))
+                {
+                    _cache.Set($"pg_statusurl_{gid}", statusUrl,
+                        TimeSpan.FromMinutes(4));
+                    _logger.LogInformation("PayGlocal statusUrl cached for gid={Gid}", gid);
                 }
 
                 _logger.LogInformation("PayGlocal gid={Gid} status={Status} redirectUrl={Url}", gid, status, redUrl);
@@ -207,6 +224,195 @@ namespace AshtavinayakAPP.Services.PayGlocal
             {
                 _logger.LogError(ex, "PayGlocal InitiatePaymentAsync exception");
                 return (false, "Payment initiation error. Please try again.", null);
+            }
+        }
+
+        // ── Callback: decode JWS x-gl-token from PayGlocal → store result in DB ──
+        public async Task ProcessCallbackAsync(string rawToken)
+        {
+            try
+            {
+                _logger.LogInformation("ProcessCallback start. TokenLength={Len}", rawToken.Length);
+
+                string decoded;
+
+                // PayGlocal sends callback as JWS signed with their private key.
+                // We verify + decode using their public key (payglocal_public.pem).
+                // If decoding fails (e.g. plain JSON in test), fall back to raw.
+                try
+                {
+                    var pgPublicPem = await File.ReadAllTextAsync(_config["PayGlocal:PayGlocalPublicKeyPath"]!);
+                    using var rsa = RSA.Create();
+                    rsa.ImportFromPem(pgPublicPem);
+                    decoded = JWT.Decode(rawToken.Trim(), rsa, JwsAlgorithm.RS256);
+                    _logger.LogInformation("PayGlocal Callback JWS verified OK");
+                }
+                catch (Exception jwsEx)
+                {
+                    // Fallback: treat as plain JSON (manual test / non-JWS callback)
+                    _logger.LogWarning(jwsEx,
+                        "PayGlocal Callback: JWS decode failed, trying plain JSON. Token={Token}",
+                        rawToken.Length > 300 ? rawToken[..300] : rawToken);
+                    decoded = rawToken.Trim();
+                }
+
+                _logger.LogInformation("PayGlocal Callback decoded payload: {Payload}", decoded);
+
+                var doc  = JsonDocument.Parse(decoded);
+                var root = doc.RootElement;
+
+                string? gid           = root.TryGetProperty("gid",           out var gEl)  ? gEl.GetString()  : null;
+                string? merchantTxnId = root.TryGetProperty("merchantTxnId", out var mEl)  ? mEl.GetString()  : null;
+                string? status        = root.TryGetProperty("status",        out var sEl)  ? sEl.GetString()  : null;
+                string? reasonCode    = root.TryGetProperty("reasonCode",    out var rEl)  ? rEl.GetString()  : null;
+                string? paymentMethod = root.TryGetProperty("paymentMethod", out var pmEl) ? pmEl.GetString() : null;
+
+                // Amount may be nested under paymentData.totalAmount or top-level
+                decimal? amount = null;
+                if (root.TryGetProperty("paymentData", out var pdEl) &&
+                    pdEl.TryGetProperty("totalAmount",  out var amEl) &&
+                    decimal.TryParse(amEl.GetString(), out var parsedAmt))
+                    amount = parsedAmt;
+
+                // Error message from errors.displayMessage
+                string? errorMsg = null;
+                if (root.TryGetProperty("errors", out var errEl) &&
+                    errEl.ValueKind == JsonValueKind.Object &&
+                    errEl.TryGetProperty("displayMessage", out var dmEl))
+                    errorMsg = dmEl.GetString();
+
+                if (string.IsNullOrWhiteSpace(gid))
+                {
+                    _logger.LogWarning("PayGlocal Callback: gid missing. Payload={Payload}", decoded);
+                    return;
+                }
+
+                // Upsert — if PayGlocal retries the callback, update instead of duplicate
+                var existing = await _context.PayGlocalTransactions
+                    .FirstOrDefaultAsync(t => t.Gid == gid);
+
+                if (existing != null)
+                {
+                    existing.Status        = status        ?? existing.Status;
+                    existing.ReasonCode    = reasonCode    ?? existing.ReasonCode;
+                    existing.ErrorMessage  = errorMsg      ?? existing.ErrorMessage;
+                    existing.Amount        = amount        ?? existing.Amount;
+                    existing.PaymentMethod = paymentMethod ?? existing.PaymentMethod;
+                    existing.ReceivedAt    = DateTime.UtcNow;
+                    existing.RawPayload    = decoded;
+                }
+                else
+                {
+                    _context.PayGlocalTransactions.Add(new PayGlocalTransaction
+                    {
+                        Gid           = gid,
+                        MerchantTxnId = merchantTxnId ?? string.Empty,
+                        Status        = status        ?? "UNKNOWN",
+                        ReasonCode    = reasonCode,
+                        ErrorMessage  = errorMsg,
+                        Amount        = amount,
+                        PaymentMethod = paymentMethod,
+                        ReceivedAt    = DateTime.UtcNow,
+                        RawPayload    = decoded
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+                _logger.LogInformation(
+                    "PayGlocal Callback stored: gid={Gid} status={Status}", gid, status);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "PayGlocal ProcessCallbackAsync exception. Body={Body}",
+                    rawToken.Length > 200 ? rawToken[..200] : rawToken);
+                // Don't rethrow — always return 200 to PayGlocal
+            }
+        }
+
+        // ── Verify: check DB first, then use cached statusUrl from initiation ────
+        public async Task<PayGlocalTransaction?> GetTransactionAsync(string gid)
+        {
+            // 1. Fast path — callback already stored in DB
+            var existing = await _context.PayGlocalTransactions
+                .FirstOrDefaultAsync(t => t.Gid == gid);
+
+            if (existing != null)
+                return existing;
+
+            // 2. Callback not received — use the statusUrl PayGlocal gave us at initiation.
+            //    That URL already contains a valid PayGlocal-signed x-gl-token (valid 5 min).
+            //    We cached it for 4 minutes at initiation time.
+            try
+            {
+                _logger.LogInformation(
+                    "PayGlocal: Callback not in DB for gid={Gid}, checking statusUrl cache", gid);
+
+                if (!_cache.TryGetValue($"pg_statusurl_{gid}", out string? statusUrl) ||
+                    string.IsNullOrWhiteSpace(statusUrl))
+                {
+                    _logger.LogWarning(
+                        "PayGlocal: No cached statusUrl for gid={Gid} (token expired or server restarted).", gid);
+                    return null;
+                }
+
+                // Plain GET — the token is already in the URL query string
+                var response = await _httpClient.GetAsync(statusUrl);
+                var body     = await response.Content.ReadAsStringAsync();
+
+                _logger.LogInformation("PayGlocal statusUrl response: {Status} {Body}",
+                    (int)response.StatusCode, body);
+
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var doc  = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+
+                string? status        = root.TryGetProperty("status",        out var sEl)  ? sEl.GetString()  : null;
+                string? reasonCode    = root.TryGetProperty("reasonCode",    out var rEl)  ? rEl.GetString()  : null;
+                string? merchantTxnId = root.TryGetProperty("merchantTxnId", out var mEl)  ? mEl.GetString()  : null;
+                string? paymentMethod = root.TryGetProperty("paymentMethod", out var pmEl) ? pmEl.GetString() : null;
+
+                decimal? amount = null;
+                if (root.TryGetProperty("paymentData", out var pdEl) &&
+                    pdEl.TryGetProperty("totalAmount",  out var amEl) &&
+                    decimal.TryParse(amEl.GetString(), out var parsedAmt))
+                    amount = parsedAmt;
+
+                string? errorMsg = null;
+                if (root.TryGetProperty("errors", out var errEl) &&
+                    errEl.ValueKind == JsonValueKind.Object &&
+                    errEl.TryGetProperty("displayMessage", out var dmEl))
+                    errorMsg = dmEl.GetString();
+
+                if (string.IsNullOrWhiteSpace(status))
+                    return null;
+
+                // Store in DB — next call hits fast path, no more cache needed
+                var txn = new PayGlocalTransaction
+                {
+                    Gid           = gid,
+                    MerchantTxnId = merchantTxnId ?? string.Empty,
+                    Status        = status,
+                    ReasonCode    = reasonCode,
+                    ErrorMessage  = errorMsg,
+                    Amount        = amount,
+                    PaymentMethod = paymentMethod,
+                    ReceivedAt    = DateTime.UtcNow,
+                    RawPayload    = body
+                };
+                _context.PayGlocalTransactions.Add(txn);
+                await _context.SaveChangesAsync();
+
+                _logger.LogInformation(
+                    "PayGlocal statusUrl result stored: gid={Gid} status={Status}", gid, status);
+                return txn;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "PayGlocal GetTransactionAsync statusUrl query failed for gid={Gid}", gid);
+                return null;
             }
         }
     }

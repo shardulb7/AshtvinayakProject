@@ -249,6 +249,8 @@ builder.Services.AddDataProtection()
     .SetApplicationName("AshtavinayakApp")
     .PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
 
+builder.Services.AddMemoryCache(); // For caching PayGlocal statusUrls
+
 // The admin panel's login session is stored via this cache. AddDistributedMemoryCache (the
 // default) lives entirely in-process — every restart/redeploy silently logs every admin out,
 // and a second instance behind a load balancer wouldn't see sessions created on the first.
