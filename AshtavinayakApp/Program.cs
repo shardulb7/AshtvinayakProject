@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -46,7 +47,11 @@ builder.Services.AddHttpClient<IPayGlocalService, PayGlocalService>();
 builder.Services.AddScoped<ISmsService, SmsService>();
 builder.Services.AddScoped<IDocumentStorageService, DocumentStorageService>();
 builder.Services.AddScoped<IAgentService, AgentService>();
-builder.Services.AddHttpClient("SmsGateway");
+// Fail fast on unreachable SMS gateway so requests don't hang 100s and hit Nginx's 60s 504 timeout
+builder.Services.AddHttpClient("SmsGateway", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 
 // Document storage root — where agent-uploaded KYC documents (Aadhaar, Shop Act License,
 // Udyam Certificate) are saved. Deliberately kept outside wwwroot: these are private ID/
@@ -456,7 +461,12 @@ var seederLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogge
 await DatabaseSeeder.SeedAsync(app.Services, seederLogger);
 
 // Middleware setup
-// Middleware setup
+// Trust X-Forwarded-Proto / X-Forwarded-For from local Nginx (and upstream Caddy proxy)
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+
 if (app.Environment.IsDevelopment())
 {
     // MED-01: Swagger UI only in Development
@@ -475,6 +485,31 @@ else
 
 
 app.UseHttpsRedirection();
+
+// Linux filesystems are case-sensitive, whereas many Razor views reference static assets
+// with mixed casing (e.g. ~/CSS/..., ~/images/ganpati.png, ~/css/home/index.css).
+// Index wwwroot once at startup so static requests resolve case-insensitively.
+var staticPathMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+if (!string.IsNullOrWhiteSpace(app.Environment.WebRootPath) &&
+    Directory.Exists(app.Environment.WebRootPath))
+{
+    foreach (var file in Directory.EnumerateFiles(app.Environment.WebRootPath, "*", SearchOption.AllDirectories))
+    {
+        var relative = "/" + Path.GetRelativePath(app.Environment.WebRootPath, file).Replace('\\', '/');
+        staticPathMap.TryAdd(relative, relative);
+    }
+}
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.HasValue &&
+        staticPathMap.TryGetValue(context.Request.Path.Value, out var exactPath) &&
+        !string.Equals(context.Request.Path.Value, exactPath, StringComparison.Ordinal))
+    {
+        context.Request.Path = exactPath;
+    }
+    await next();
+});
+
 app.UseStaticFiles();
 
 app.UseSession();

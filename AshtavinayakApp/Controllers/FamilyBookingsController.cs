@@ -110,8 +110,11 @@ namespace AshtavinayakAPP.Controllers
             {
                 var message = $"Hello {userName}, Vehicle and driver details for your trip are as below- Vehicle Reg No- {vehicleNumber} Driver Name - {driverName}-{driverContact} HAPPY JOURNEY..!! -iTas";
                 var templateId = _configuration["SmsGateway:VehicleTemplateId"] ?? string.Empty;
-                await _smsService.SendAsync(phone, message, templateId);
-                TempData["SmsSent"] = $"SMS sent to {userName} ({phone}).";
+                bool sent = await _smsService.SendAsync(phone, message, templateId);
+                if (sent)
+                    TempData["SmsSent"] = $"SMS sent to {userName} ({phone}).";
+                else
+                    TempData["SmsError"] = $"SMS failed to send to {userName} ({phone}). Please try again.";
             }
             else
             {

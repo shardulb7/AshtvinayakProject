@@ -248,8 +248,8 @@ namespace AshtavinayakAPP.Controllers
                 {
                     var message = $"Hello {booking.User!.UserName}, Vehicle and driver details for your {tripName} trip are as below- Vehicle Reg No- {vehicle.VehicleNumber} Driver Name - {vehicle.DriverName}-{vehicle.DriverContact} HAPPY JOURNEY..!! -iTas";
                     var vehicleTemplateId = _configuration["SmsGateway:VehicleTemplateId"] ?? string.Empty;
-                    await _smsService.SendAsync(phone, message, vehicleTemplateId);
-                    sentCount++;
+                    if (await _smsService.SendAsync(phone, message, vehicleTemplateId))
+                        sentCount++;
                 }
             }
 
