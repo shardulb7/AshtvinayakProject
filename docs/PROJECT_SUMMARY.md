@@ -52,11 +52,21 @@ A set of improvements to make sure the app can be deployed and monitored reliabl
 
 ---
 
-## What's not done yet / needs a decision
+## 8. Nov–Dec 2026: PayGlocal Payment Gateway & VPS Migration (Live)
+
+- **Switched payment gateway from Razorpay to PayGlocal (PROD):**
+  - Replaced Razorpay with PayGlocal PayCollect (`InitiatePayment`, `VerifyPayment`, and signed `Callback`), backed by a new `PayGlocalTransactions` table.
+  - Added a server-side booking guard so bookings paid via PayGlocal are only confirmed after server verification (`SENT_FOR_CAPTURE` / `AUTHORIZED`).
+- **Migrated from Azure to Mumbai Ubuntu VPS (`https://ashtavinayak.itastourism.com`):**
+  - Moved hosting and database to a dedicated Ubuntu 22.04 VPS in Mumbai with SQL Server 2022 Express and automated daily 2 AM backups — cutting monthly hosting costs from ~₹1,700/mo to ~₹799/mo.
+  - Added a free Cloudflare Worker relay for BulkSMSPune OTP/SMS delivery, reverse-proxy HTTPS headers, and Linux case-insensitive static file handling.
+  - Decommissioned Azure resources (`rg-itas-tourism`) after full end-to-end verification.
+
+---
+
+## Historical Notes (from earlier phases)
 
 - **Excel export** in a few admin screens uses an older internal library flagged with minor security advisories. It still works correctly; replacing it is a larger task that hasn't been scheduled yet.
-- **Document storage** for agent uploads currently saves files to local disk. This works for now, but most cloud hosting platforms clear local disk on restart — before going live, we should decide whether to move this to permanent cloud storage.
-- **Payment confirmation** currently relies on the customer's app telling the server "payment succeeded." For extra safety before handling real payments at scale, this should be backed by a direct server-to-server confirmation from the payment gateway.
-- The compromised secret keys mentioned in section 2 need to be rotated (replaced with new ones) before public launch.
-
-These are covered in more detail in the separate deployment-readiness questions shared with the client.
+- **Document storage** for agent uploads saves files to local disk (`App_Data/documents` on the persistent VPS).
+- ~~**Payment confirmation**~~ — **Resolved:** PayGlocal payments are now verified server-side before booking creation.
+- **Compromised historical secret keys** — Replaced in production environment configuration (`/etc/ashtavinayak/ashtavinayak.env`).

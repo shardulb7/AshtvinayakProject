@@ -1,22 +1,22 @@
-# Ashtavinayak Travel — Frontend API Reference
+# Ashtavinayak Travel ï¿½ Frontend API Reference
 
-> ?? **BASE URL CHANGED (Oct 2026)** — Migrated to client's Azure account.
+> **BASE URL CHANGED (Dec 2026)** â€” Migrated from Azure to Mumbai Ubuntu VPS.
 
-**Base URL:** `https://ashtavinayak-travel.azurewebsites.net`  
-**Old URL (disabled):** `https://ashtavinayak-api.azurewebsites.net` ? DO NOT USE  
+**Base URL:** `https://ashtavinayak.itastourism.com`  
+**Old URLs (decommissioned):** `https://ashtavinayak-travel.azurewebsites.net`, `https://ashtavinayak-api.azurewebsites.net` â€” DO NOT USE  
 **Auth:** All endpoints require a JWT Bearer token (except User Login/Register/OTP).  
 Include header: `Authorization: Bearer <token>`
 
 **JWT Config:**
 - Issuer: `AshtavinayakTravel`
 - Audience: `AshtavinayakTravelApp`
-- Token valid for **24 hours** — no refresh endpoint, redirect to OTP login on `401`
+- Token valid for **24 hours** ï¿½ no refresh endpoint, redirect to OTP login on `401`
 
 ---
 
 ## ?? Recent Changes (October 2026)
 
-### `POST /api/Booking/BookCar` — Updated Request Body
+### `POST /api/Booking/BookCar` ï¿½ Updated Request Body
 New fields added to `CarBookingDTOModel`:
 
 | Field | Type | Required | Notes |
@@ -54,7 +54,7 @@ New fields added to `CarBookingDTOModel`:
 ## ?? Agent API
 
 ### Register
-`POST /api/Agent/Register` — `multipart/form-data`
+`POST /api/Agent/Register` ï¿½ `multipart/form-data`
 
 | Field | Type | Notes |
 |---|---|---|
@@ -67,21 +67,21 @@ Success: `{ "message": "Registration submitted. Pending admin approval.", "data"
 > New agent **cannot login** until admin approves from admin panel.
 
 ### Login
-`POST /api/Agent/Login` — body: `{ "mobileOrEmail": "9876543210", "password": "MyPassword1" }`
+`POST /api/Agent/Login` ï¿½ body: `{ "mobileOrEmail": "9876543210", "password": "MyPassword1" }`
 > Rate-limited: **5 attempts per 15 min** (HTTP 429 if exceeded).
 
 ### Resolve / Create Customer
-`POST /api/Agent/ResolveCustomer` — Agent token required
+`POST /api/Agent/ResolveCustomer` ï¿½ Agent token required
 ```json
 { "customerName": "Suresh Patil", "customerPhone": "9123456789", "customerEmail": "suresh@example.com" }
 ```
-Returns: `{ "userId": 231, "customerName": "Suresh Patil" }` — use this `userId` in booking body.
+Returns: `{ "userId": 231, "customerName": "Suresh Patil" }` ï¿½ use this `userId` in booking body.
 
 ### Profile
-`GET /api/Agent/Profile` — Agent token required
+`GET /api/Agent/Profile` ï¿½ Agent token required
 
 ### My Bookings (Agent Dashboard)
-`GET /api/Agent/MyBookings` — Agent token required. Auto-filtered by JWT — no userId param needed.
+`GET /api/Agent/MyBookings` ï¿½ Agent token required. Auto-filtered by JWT ï¿½ no userId param needed.
 ```json
 {
   "data": [{
@@ -92,7 +92,7 @@ Returns: `{ "userId": 231, "customerName": "Suresh Patil" }` — use this `userId`
   }]
 }
 ```
-> **IMPORTANT**: Use this for agent dashboard — NOT `/FamilyBookingHistory` or `/HistoryByUser`.
+> **IMPORTANT**: Use this for agent dashboard ï¿½ NOT `/FamilyBookingHistory` or `/HistoryByUser`.
 
 ---
 
@@ -104,12 +104,12 @@ Returns: `{ "userId": 231, "customerName": "Suresh Patil" }` — use this `userId`
 |---|---|
 | `id` | Category ID (ignored when isCarType=true) |
 | `isCarType` | true = car packages, false = bus packages |
-| `destinationId` | NEW — filter car packages by destination |
+| `destinationId` | NEW ï¿½ filter car packages by destination |
 
 #### `GET /api/Package/GetPackagePrice/{cityId}/{categoryId}/{packageId}`
 For car packages use `categoryId=7`.
 
-**Bus packages — room sharing charges (new fields):**
+**Bus packages ï¿½ room sharing charges (new fields):**
 ```json
 {
   "packageId": 1, "adultPrice": 3500,
@@ -118,7 +118,7 @@ For car packages use `categoryId=7`.
   "tripleSharingChargePerPerson": 300
 }
 ```
-Add `singleSharingChargePerPerson × persons` when user selects Single Sharing, etc. `null` if not set by admin.
+Add `singleSharingChargePerPerson ï¿½ persons` when user selects Single Sharing, etc. `null` if not set by admin.
 
 | Endpoint | Description |
 |---|---|
@@ -156,10 +156,10 @@ Invoice details.
 
 ## ?? Car Bookings
 
-#### `POST /api/Booking/BookCar` — *(See full body in Recent Changes above)*
+#### `POST /api/Booking/BookCar` ï¿½ *(See full body in Recent Changes above)*
 
 **Extra charges:**
-`total = CarPackagePrice + (extraAdults × AdultPrice) + (kidsWithSeat × Child3To8YrswithSeat) + (kidsWithoutSeat × Child3To8YrsWithoutSeat)`
+`total = CarPackagePrice + (extraAdults ï¿½ AdultPrice) + (kidsWithSeat ï¿½ Child3To8YrswithSeat) + (kidsWithoutSeat ï¿½ Child3To8YrsWithoutSeat)`
 
 #### `GET /api/Booking/FamilyBookingHistory/{userId}`
 New fields in response: `customerName`, `customerContact`, `commissionAmount`, `carType`, `totalPayment`.
@@ -194,11 +194,20 @@ New fields in response: `customerName`, `customerContact`, `commissionAmount`, `
 
 ---
 
-## ?? Razorpay
+## PayGlocal Payment Flow (Razorpay Removed)
 
-`POST /api/RazorPay/CreateRazorPayOrder` — body: `{ "amount": 5000, "bookingId": 10 }`
-Returns Razorpay order with `orderId`, `amount`, `currency`, `key`.
-
+1. **Initiate payment fresh on every Pay tap** (never reuse an old `gid`):
+   - `POST /api/PayGlocal/InitiatePayment`
+   - Body: `{ "amount": 10.50, "userId": 1, "firstName": "...", "lastName": "...", "email": "...", "phone": "..." }`
+   - Response: `{ "message": "...", "data": { "gid": "gl_o-...", "redirectUrl": "https://...", "status": "INPROGRESS", "merchantTxnId": "..." } }`
+   - Redirect user to `data.redirectUrl`.
+2. **Verify payment after checkout return:**
+   - `GET /api/PayGlocal/VerifyPayment?gid=<NEW_GID>` (poll up to 5 times with ~2s delay if `status` is `"PENDING"` or `"INPROGRESS"`).
+   - Success when `paid === true` (`status` is `"SENT_FOR_CAPTURE"` or `"AUTHORIZED"`).
+3. **Create booking:**
+   - Call `POST /api/Booking/CreateBookingWithSeats` or `POST /api/Booking/BookCar` with `transaction.paymentMethod: "PayGlocal"` and `transaction.transactionReference: "<NEW_GID>"`.
+   - Server-side `BookingService` verifies `PayGlocalTransactions` status (`SENT_FOR_CAPTURE` / `AUTHORIZED`) before creating the booking.
+4. **Webhook:** `POST /api/PayGlocal/Callback` (`AllowAnonymous`, receives `x-gl-token` JWS from PayGlocal servers).
 ---
 
 ## ?? Dashboard & Notifications
@@ -228,11 +237,11 @@ Returns Razorpay order with `orderId`, `amount`, `currency`, `key`.
 
 1. **JWT**: Handle `401` by redirecting to OTP login flow.
 2. **Seat Numbers**: Send as array `["A1","A2"]`.
-3. **Car Booking Price**: Server recomputes `totalPayment` — client-submitted price is **ignored**.
+3. **Car Booking Price**: Server recomputes `totalPayment` ï¿½ client-submitted price is **ignored**.
 4. **Agent Bookings**: JWT with `Role=Agent` auto-triggers commission calculation.
-5. **Category Name**: Do **NOT** hardcode `"Ashtavinayak by Car"` — use dynamic `CategoryName` from API.
+5. **Category Name**: Do **NOT** hardcode `"Ashtavinayak by Car"` ï¿½ use dynamic `CategoryName` from API.
 6. **Errors**: All server errors ? `{ "message": "An unexpected error occurred. Please try again." }`
-7. **Health**: `GET /health/live` and `GET /health/ready` — no auth required.
+7. **Health**: `GET /health/live` and `GET /health/ready` ï¿½ no auth required.
 8. **Swagger**: Only available in Development environment, not in Production.
 
 ---
@@ -243,5 +252,5 @@ Returns Razorpay order with `orderId`, `amount`, `currency`, `key`.
 |---|---|
 | Car bookings via agent with commission | Not yet built |
 | Agent forgot password / reset | Not yet built |
-| JWT refresh token | Not built — re-login after 24h |
-| Payment webhook verification | Not built |
+| JWT refresh token | Not built ï¿½ re-login after 24h |
+| Payment webhook verification | Implemented for PayGlocal (/api/PayGlocal/Callback + VerifyPayment + booking guard) |

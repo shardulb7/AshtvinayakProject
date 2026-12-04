@@ -1,41 +1,46 @@
-﻿# Ashtavinayak Yatra - Backend API & Admin Panel
+# Ashtavinayak Yatra - Backend API & Admin Panel
 
 ASP.NET Core 8 web application serving both:
 - **REST API** consumed by the mobile app (React Native frontend)
-- **Admin Panel** (MVC Razor Views) for managing bookings, packages, trips
+- **Admin Panel** (MVC Razor Views) for managing bookings, packages, trips, and agents
 
 ## Live Server
 
 | | |
 |---|---|
-| **URL** | https://ashtavinayak-travel.azurewebsites.net |
-| **Admin Login** | Username: `admin` |
-| **Azure Account** | itastourism@gmail.com |
+| **URL** | https://ashtavinayak.itastourism.com |
+| **Admin Login** | Username: `admin` (`/Home/Login`) |
+| **Hosting** | Ubuntu 22.04 LTS VPS (Mumbai — `vps-qiqv`, 2 vCPU / 6 GB RAM) |
+| **Web Server** | AIC Cloud Caddy TLS → Nginx (`:80`) → Kestrel (`127.0.0.1:5000`) |
+| **Database** | SQL Server 2022 Express (`localhost`, automated nightly backups) |
 | **Health** | `/health/live` and `/health/ready` |
+
+*(Previous Azure server `ashtavinayak-travel.azurewebsites.net` was decommissioned in December 2026.)*
 
 ## Tech Stack
 
 - ASP.NET Core 8 (.NET 8 LTS)
-- Entity Framework Core (SQL Server)
-- Serilog (structured logging)
-- BCrypt (admin password hashing)
-- Razorpay (payment gateway - live key configured)
-- Bulk SMS via bulksmspune.mobi (OTP + booking confirmation)
-- Azure App Service B1 (Linux) + Azure SQL Basic
+- Entity Framework Core (SQL Server 2022 Express)
+- Serilog (structured logging) & systemd (`journalctl -u ashtavinayak`)
+- BCrypt (admin & agent password hashing)
+- **PayGlocal PROD** (JWE/JWS PayCollect, callback verification & booking guard)
+- **Bulk SMS** via `bulksmspune.mobi` (OTP + booking/vehicle alerts, routed via Cloudflare Worker relay)
+- **QuestPDF** (GST tax invoice PDF generation)
 
 ## Project Structure
 
-```
+```text
 AshtavinayakApp/          Main project (API + Admin Panel)
-  Controllers/            MVC + API controllers
-  Models/                 EF Core entity models + DTOs
+  Controllers/            MVC + API controllers (incl. PayGlocalController)
+  Models/                 EF Core entity models + DTOs (incl. PayGlocalTransaction)
   Views/                  Razor admin panel views
   Migrations/             EF Core database migrations
-  Services/               Booking, SMS, Razorpay, Agent services
+  Services/               Booking, SMS, PayGlocal, Agent, DocumentStorage services
   HealthChecks/           /health/live and /health/ready endpoints
-  Program.cs              App startup, DI, middleware, DB seed
+  keys/                   PayGlocal RSA PEM keys (gitignored — never commit)
+  Program.cs              App startup, DI, Reverse Proxy headers, static case map, DB seed
 AshtavinayakApp.Tests/    Unit tests
-docs/                     API reference, changelog, deployment guide
+docs/                     API reference, changelog, deployment guide, summary
 ```
 
 ## Local Development
@@ -46,8 +51,8 @@ git clone <repo>
 cd AshtavinayakApp
 dotnet restore
 
-# 2. Set secrets (appsettings.Development.json or user secrets)
-# See .env.example for required keys
+# 2. Set secrets in appsettings.Development.json or user secrets
+# (ConnectionStrings:DefaultConnection, JwtSettings:*, SmsGateway:*, Admin:*)
 
 # 3. Run
 dotnet run
@@ -55,14 +60,22 @@ dotnet run
 # Swagger:     https://localhost:7289/swagger
 ```
 
-## Deploy to Azure
+## Deploy to VPS
 
-See `docs/DEPLOYMENT.md` for the full Azure deployment guide.
+See `docs/DEPLOYMENT.md` for the full VPS setup, environment variables, and backup guide.
 
 ```powershell
-dotnet publish -c Release -o ./publish
-Compress-Archive -Path ./publish/* -DestinationPath app.zip
-# Then deploy via Kudu REST API (see docs/DEPLOYMENT.md)
+# On local Windows PC:
+dotnet publish "AshtavinayakApp\AshtavinayakAPP.csproj" -c Release -r linux-x64 --self-contained false -o ".\publish-vps"
+tar -czf ".\publish-vps.tar.gz" -C ".\publish-vps" .
+scp -o Port=<SSH_PORT> publish-vps.tar.gz root@<VPS_IP>:/root/
+```
+
+```bash
+# On VPS:
+tar -xzf /root/publish-vps.tar.gz -C /var/www/ashtavinayak
+chown -R www-data:www-data /var/www/ashtavinayak
+systemctl restart ashtavinayak
 ```
 
 ## Documentation
@@ -70,20 +83,25 @@ Compress-Archive -Path ./publish/* -DestinationPath app.zip
 | File | Purpose |
 |---|---|
 | `docs/API_REFERENCE.md` | Complete REST API reference for the frontend team |
-| `docs/CHANGELOG.md` | All bug fixes and changes with dates |
-| `docs/DEPLOYMENT.md` | Step-by-step Azure deployment guide |
-| `docs/CODEBASE_AUDIT.md` | Known issues and technical debt |
+| `docs/CHANGELOG.md` | All bug fixes, migrations, and changes with dates |
+| `docs/DEPLOYMENT.md` | VPS architecture, env vars, deploy & backup runbook |
+| `docs/PROJECT_SUMMARY.md` | Plain-language overview of features and milestones |
+| `docs/CODEBASE_AUDIT.md` | Historical audit notes and technical debt |
 | `SETUP.md` | Local dev environment setup |
 
 ## Key API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/User/Login` | User login - returns JWT token |
-| POST | `/api/Booking/BookCar` | Car package booking (Razorpay) |
-| POST | `/api/Booking/CreateBookingWithSeats` | Bus seat booking |
+| POST | `/api/User/LoginByOTP` | Send OTP SMS to registered mobile number |
+| POST | `/api/User/VerifyOTP` | Verify OTP and return JWT token |
+| POST | `/api/PayGlocal/InitiatePayment` | Initiate PayGlocal checkout (`gid` + `redirectUrl`) |
+| GET | `/api/PayGlocal/VerifyPayment?gid=...` | Verify PayGlocal payment status before booking |
+| POST | `/api/PayGlocal/Callback` | Server-to-server PayGlocal JWS callback |
+| POST | `/api/Booking/BookCar` | Car package booking (requires verified PayGlocal txn) |
+| POST | `/api/Booking/CreateBookingWithSeats` | Bus seat booking (requires verified PayGlocal txn) |
 | GET | `/api/Booking/FamilyBookingHistory/{userId}` | Car booking history |
 | GET | `/api/Booking/HistoryByUser/{userId}` | Bus booking history |
-| POST | `/api/RazorPay/CreateOrder` | Create Razorpay payment order |
+| GET | `/api/Booking/DownLoadInvoice/{bookingId}` | Download Base64 GST PDF invoice |
 | GET | `/health/live` | Liveness check |
 | GET | `/health/ready` | Readiness + DB check |

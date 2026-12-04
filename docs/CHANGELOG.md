@@ -1,4 +1,42 @@
-﻿# Changelog
+# Changelog
+
+## [MIGRATION] — 2026-12-01 to 2026-12-04 — Azure → Mumbai Ubuntu 22.04 VPS + Custom Domain
+
+**Live URL:** `https://ashtavinayak.itastourism.com` (Azure `rg-itas-tourism` decommissioned on 2026-12-04)
+
+### Infrastructure & Cost Optimization
+- Migrated hosting from Azure App Service B1 + Azure SQL Basic (~₹1,700/mo) to an Ubuntu 22.04 LTS VPS in Mumbai (`vps-qiqv`, 2 vCPU, 6 GB RAM) + SQL Server 2022 Express (~₹799/mo).
+- Exported/imported `AshtavinayakDB` (22 tables) via `.bacpac` with zero data loss; configured automated daily 2:00 AM `.bak` backups with 7-day retention (`/usr/local/bin/backup-ashtavinayak-db.sh`).
+- Configured Nginx (`client_max_body_size 25M`, preserving `X-Forwarded-Proto`) behind AIC Cloud's Caddy TLS edge proxy and systemd (`ashtavinayak.service` on `127.0.0.1:5000`).
+- Linked custom subdomain `ashtavinayak.itastourism.com` (`A` record via Truehost DNS) without affecting the existing `itastourism.com` website or email `MX` records.
+- Updated `appsettings.json` (`PayGlocal:CallbackUrl`) and `.env` to `https://ashtavinayak.itastourism.com/api/PayGlocal/Callback`.
+
+### Compatibility & Reliability Fixes
+- **`Program.cs` (`UseForwardedHeaders`):** Added `ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto` before `UseHttpsRedirection()` so reverse-proxied HTTPS requests don't redirect-loop.
+- **`Program.cs` (Case-insensitive `wwwroot` resolver):** Indexed `wwwroot/` at startup so mixed-case asset paths in 70+ Razor views (e.g. `~/images/ganpati.png`, `~/CSS/Category/index.css`, `~/css/home/index.css`) resolve cleanly on Linux.
+- **SMS / OTP Relay & Timeout Guard (`Program.cs`, `FamilyBookingsController.cs`, `VehiclesController.cs`):**
+  - Diagnosed `bulksmspune.mobi` (`180.179.215.100`) dropping TCP connections from the Mumbai OVH VPS IP (`148.113.10.119`); deployed a secret-path Cloudflare Worker HTTPS relay and set `SmsGateway__BaseUrl` in VPS env.
+  - Added a 15-second `HttpClient` timeout on `"SmsGateway"` to prevent 100s hangs / Nginx `504 Gateway Time-out`.
+  - Checked `SendAsync` `bool` return value in `FamilyBookingsController.SendSmsForCarBooking` and `VehiclesController` so failed SMS alerts show an error instead of false success.
+- **`.gitignore`:** Added `*.bacpac` and `*.bak`.
+
+---
+
+## [FEATURE / CLEANUP] — 2026-11-18 to 2026-11-30 — PayGlocal PROD Integration & Razorpay Removal
+
+### PayGlocal PayCollect PROD (`PayGlocalService.cs`, `PayGlocalController.cs`, `BookingService.cs`)
+- Switched PayGlocal integration to PROD (`https://api.payglocal.in`, RSA PEM keys in `AshtavinayakApp/keys/`, gitignored).
+- Fixed `GL-400-002` billing validation by omitting null/empty address fields dynamically and adding `Phone` to `PayGlocalRequestModel`.
+- Added `PayGlocalTransaction` entity + EF Core migration (`AddPayGlocalTransactions`) to persist callback/status records.
+- Implemented `POST /api/PayGlocal/Callback` (reads `x-gl-token` form field, verifies/decodes PayGlocal RS256 JWS with PayGlocal public key, awaits DB upsert) and `GET /api/PayGlocal/VerifyPayment?gid=...` (checks DB, falls back to `IMemoryCache`-cached `statusUrl` from initiation).
+- Fixed PayGlocal success status checks across `PayGlocalController` and `BookingService` guard to accept `SENT_FOR_CAPTURE` and `AUTHORIZED` (PayGlocal does not return `"SUCCESS"`).
+- Removed `Testing__Key` bypass after verification.
+
+### Razorpay Removal (`1cbc7ea` / prior cleanup)
+- Deleted `Controllers/RazorPayController.cs`, `Models/RazorpayOrderRequestModel.cs`, and `Services/RazorPay/{IRazorpayService,RazorpayService}.cs`.
+- Removed `Razorpay` NuGet package from `AshtavinayakAPP.csproj` and DI registration from `Program.cs`.
+
+---
 
 ## [HOTFIX] - 2026-11-02 - Car Booking 400 Error (Droppoint Column Truncation)
 
